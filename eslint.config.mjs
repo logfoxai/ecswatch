@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 export default [
     ...logfox,
     {
-        files: ['**/*.tsx'],
+        files: ['**/*.{ts,tsx}'],
         plugins: {'react-hooks': reactHooks},
         rules: {
             'react-hooks/rules-of-hooks': 'error',
