@@ -8,7 +8,14 @@
 
 import {useEffect, useMemo, useRef, useState, useCallback} from 'react';
 
-import {describeService, getRecentStoppedTasks, listTasksDetailed, primaryDeployment, describeTaskDef} from '../../aws/ecs.js';
+import {
+    describeService,
+    getRecentStoppedTasks,
+    listTasksDetailed,
+    primaryDeployment,
+    describeTaskDef,
+    type TaskDefSummary,
+} from '../../aws/ecs.js';
 import {describeTargetHealth} from '../../aws/elb.js';
 import {analyze} from '../../analyze/diagnostics.js';
 import {rootCause} from '../../analyze/rootCause.js';
@@ -47,6 +54,7 @@ interface Options {
     pollIntervalMs?: number;
 }
 
+// eslint-disable-next-line max-lines-per-function
 export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceState {
 
     const intervalMs = opts.pollIntervalMs ?? 5_000;
@@ -81,19 +89,11 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
             setHasInitialData(true);
             setLastFetchedAt(new Date());
 
-            // Fan out the secondary queries; failures here shouldn't surface as
-            // an error banner — they degrade gracefully (empty arrays).
-            const [running, stopped, tgHealth, td] = await Promise.all([
-                safe(() => listTasksDetailed(ctx.region, ctx.cluster, ctx.service, {desiredStatus: 'RUNNING'}, svc.primaryTaskDefinitionArn), []),
-                safe(
-                    () => getRecentStoppedTasks(ctx.region, ctx.cluster, ctx.service, svc.primaryTaskDefinitionArn),
-                    [],
-                ),
-                safe(() => describeTargetHealth(ctx.region, svc.targetGroupArns), []),
-                logGroup
-                    ? Promise.resolve(null)
-                    : safe(() => describeTaskDef(ctx.region, svc.primaryTaskDefinitionArn), null),
-            ]);
+            const [running, stopped, tgHealth, td] = await fetchSecondary(
+                {region: ctx.region, cluster: ctx.cluster, service: ctx.service},
+                svc,
+                Boolean(logGroup),
+            );
 
             if (!mounted.current) return;
             setRunningTasks(running);
@@ -105,19 +105,19 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
 
             setDiagnostics(diag);
 
-} catch (err) {
+        } catch (err) {
 
             if (!mounted.current) return;
             setError(err instanceof Error ? err.message : String(err));
 
-} finally {
+        } finally {
 
             inFlight.current = false;
             if (mounted.current) setLoading(false);
 
-}
+        }
 
-}, [ctx.region, ctx.cluster, ctx.service, logGroup]);
+    }, [ctx.region, ctx.cluster, ctx.service, logGroup]);
 
     const refreshRootCause = useCallback(async (recentLogs: LogLine[]) => {
 
@@ -135,13 +135,13 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
 
             if (mounted.current) setRootCauseAnalysis(analysis);
 
-} finally {
+        } finally {
 
             if (mounted.current) setRootCauseLoading(false);
 
-}
+        }
 
-}, [service, diagnostics, stoppedTasks, targetHealth]);
+    }, [service, diagnostics, stoppedTasks, targetHealth]);
 
     useEffect(() => {
 
@@ -149,18 +149,18 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
         void refresh();
         const id = setInterval(() => {
 
- void refresh();
+            void refresh();
 
-}, intervalMs);
+        }, intervalMs);
 
         return () => {
 
             mounted.current = false;
             clearInterval(id);
 
-};
+        };
 
-}, [refresh, intervalMs]);
+    }, [refresh, intervalMs]);
 
     return useMemo<ServiceState>(() => ({
         loading,
@@ -184,6 +184,30 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
 
 }
 
+/**
+ * Fan out the secondary queries; failures here shouldn't surface as
+ * an error banner — they degrade gracefully (empty arrays).
+ */
+function fetchSecondary(
+    ctx: Pick<CliContext, 'region' | 'cluster' | 'service'>,
+    svc: ServiceSnapshot,
+    logGroupKnown: boolean,
+): Promise<[TaskSnapshot[], TaskSnapshot[], TargetHealthSnapshot[], TaskDefSummary | null]> {
+
+    return Promise.all([
+        safe(() => listTasksDetailed(ctx.region, ctx.cluster, ctx.service, {desiredStatus: 'RUNNING'}, svc.primaryTaskDefinitionArn), []),
+        safe(
+            () => getRecentStoppedTasks(ctx.region, ctx.cluster, ctx.service, svc.primaryTaskDefinitionArn),
+            [],
+        ),
+        safe(() => describeTargetHealth(ctx.region, svc.targetGroupArns), []),
+        logGroupKnown
+            ? Promise.resolve(null)
+            : safe(() => describeTaskDef(ctx.region, svc.primaryTaskDefinitionArn), null),
+    ]);
+
+}
+
 function primary(svc: ServiceSnapshot | null): DeploymentSnapshot | null | undefined {
 
     return svc ? primaryDeployment(svc) : null;
@@ -198,10 +222,10 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
         return await fn();
 
-} catch {
+    } catch {
 
         return fallback;
 
-}
+    }
 
 }

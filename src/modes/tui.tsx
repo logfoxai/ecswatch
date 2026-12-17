@@ -30,7 +30,7 @@ export async function runTui(ctx: CliContext): Promise<number> {
         restored = true;
         process.stdout.write(LEAVE_ALT_SCREEN);
 
-};
+    };
 
     process.stdout.write(ENTER_ALT_SCREEN);
     process.on('exit', restore);
@@ -43,12 +43,12 @@ export async function runTui(ctx: CliContext): Promise<number> {
 
         await waitUntilExit();
 
-} finally {
+    } finally {
 
         restore();
         process.removeListener('exit', restore);
 
-}
+    }
     return 0;
 
 }

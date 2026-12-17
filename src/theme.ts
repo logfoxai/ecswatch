@@ -79,16 +79,16 @@ export function pill(label: string, kind: 'success' | 'warning' | 'error' | 'inf
 
     switch (kind) {
 
-        case 'success': return bgRgb(palette.success)(black(pad));
-        case 'warning': return bgRgb(palette.warning)(black(pad));
-        case 'error': return bgRgb(palette.error)(black(pad));
-        case 'primary': return bgRgb(palette.primary)(black(pad));
-        case 'pending': return bgRgb(palette.pending)(black(pad));
-        case 'rolling': return bgRgb(palette.rolling)(black(pad));
-        case 'info':
-        default: return bgRgb(palette.info)(black(pad));
+    case 'success': return bgRgb(palette.success)(black(pad));
+    case 'warning': return bgRgb(palette.warning)(black(pad));
+    case 'error': return bgRgb(palette.error)(black(pad));
+    case 'primary': return bgRgb(palette.primary)(black(pad));
+    case 'pending': return bgRgb(palette.pending)(black(pad));
+    case 'rolling': return bgRgb(palette.rolling)(black(pad));
+    case 'info':
+    default: return bgRgb(palette.info)(black(pad));
 
-}
+    }
 
 }
 
@@ -101,17 +101,17 @@ export function colorEventMessage(message: string): string {
 
         return c.error(message);
 
-}
+    }
     if (lower.includes('stopped') || lower.includes('draining') || lower.includes('deregistered')) {
 
         return c.warning(message);
 
-}
+    }
     if (lower.includes('has started') || lower.includes('registered') || lower.includes('reached a steady state')) {
 
         return c.success(message);
 
-}
+    }
     return c.info(message);
 
 }
@@ -120,12 +120,12 @@ export function colorRolloutState(state: string): string {
 
     switch (state) {
 
-        case 'COMPLETED': return pill('COMPLETED', 'success');
-        case 'IN_PROGRESS': return pill('IN PROGRESS', 'rolling');
-        case 'FAILED': return pill('FAILED', 'error');
-        default: return pill(state || 'UNKNOWN', 'warning');
+    case 'COMPLETED': return pill('COMPLETED', 'success');
+    case 'IN_PROGRESS': return pill('IN PROGRESS', 'rolling');
+    case 'FAILED': return pill('FAILED', 'error');
+    default: return pill(state || 'UNKNOWN', 'warning');
 
-}
+    }
 
 }
 
@@ -133,16 +133,16 @@ export function colorTaskStatus(status: string): string {
 
     switch (status) {
 
-        case 'RUNNING': return c.success(status);
-        case 'PENDING':
-        case 'PROVISIONING':
-        case 'ACTIVATING': return c.pending(status);
-        case 'STOPPED':
-        case 'DEPROVISIONING':
-        case 'DEACTIVATING': return c.warning(status);
-        default: return c.muted(status);
+    case 'RUNNING': return c.success(status);
+    case 'PENDING':
+    case 'PROVISIONING':
+    case 'ACTIVATING': return c.pending(status);
+    case 'STOPPED':
+    case 'DEPROVISIONING':
+    case 'DEACTIVATING': return c.warning(status);
+    default: return c.muted(status);
 
-}
+    }
 
 }
 
@@ -151,11 +151,11 @@ export function colorHealth(status: string | null | undefined): string {
     if (!status) return c.dim('—');
     switch (status) {
 
-        case 'HEALTHY': return `${c.success('●')} ${c.success(status)}`;
-        case 'UNHEALTHY': return `${c.error('●')} ${c.error(status)}`;
-        case 'UNKNOWN': return `${c.dim('●')} ${c.dim(status)}`;
-        default: return c.muted(status);
+    case 'HEALTHY': return `${c.success('●')} ${c.success(status)}`;
+    case 'UNHEALTHY': return `${c.error('●')} ${c.error(status)}`;
+    case 'UNKNOWN': return `${c.dim('●')} ${c.dim(status)}`;
+    default: return c.muted(status);
 
-}
+    }
 
 }

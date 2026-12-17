@@ -32,12 +32,51 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
 
         svc = await describeService(ctx.region, ctx.cluster, ctx.service);
 
-} catch (err) {
+    } catch (err) {
 
         console.error(c.error(err instanceof Error ? err.message : String(err)));
         return 1;
 
+    }
+
+    const {running, stopped, tgHealth, logGroup, logs} = await gatherSnapshot(ctx, svc, opts);
+
+    printHeader(svc);
+    printResources(svc, running, stopped, tgHealth);
+    if (logs.length > 0) {
+
+        section('LOGS', logGroup ?? undefined);
+        printLogs(logs);
+
+    }
+
+    const diagnostics = analyze({service: svc, stoppedTasks: stopped, runningTasks: running, targetHealth: tgHealth});
+
+    section('DIAGNOSTICS');
+    printDiagnostics(diagnostics);
+
+    const analysis = opts.noLlm
+        ? heuristicOnly(svc, diagnostics)
+        : await rootCause({service: svc, diagnostics, stoppedTasks: stopped, targetHealth: tgHealth, recentLogs: logs});
+
+    section('ROOT CAUSE', `${analysis.source}${analysis.model ? ` · ${analysis.model}` : ''} · ${analysis.elapsedMs}ms`);
+    printRootCause(analysis);
+
+    console.log('');
+
+    return diagnostics.some((d) => d.severity === 'error') ? 1 : 0;
+
 }
+
+interface SnapshotData {
+    running: TaskSnapshot[];
+    stopped: TaskSnapshot[];
+    tgHealth: TargetHealthSnapshot[];
+    logGroup: string | null;
+    logs: LogLine[];
+}
+
+async function gatherSnapshot(ctx: CliContext, svc: ServiceSnapshot, opts: SnapshotOptions): Promise<SnapshotData> {
 
     const [running, stopped, tgHealth, taskDef] = await Promise.all([
         safe(() => listTasksDetailed(ctx.region, ctx.cluster, ctx.service, {desiredStatus: 'RUNNING'}, svc.primaryTaskDefinitionArn), [] as TaskSnapshot[]),
@@ -59,9 +98,19 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
             [] as LogLine[],
         );
 
+    }
+
+    return {running, stopped, tgHealth, logGroup, logs};
+
 }
 
-    printHeader(svc);
+function printResources(
+    svc: ServiceSnapshot,
+    running: TaskSnapshot[],
+    stopped: TaskSnapshot[],
+    tgHealth: TargetHealthSnapshot[],
+): void {
+
     section('DEPLOYMENTS');
     printDeployments(svc.deployments);
     section('TASKS');
@@ -71,31 +120,9 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
         section('TARGETS');
         printTargetHealth(tgHealth);
 
-}
+    }
     section('EVENTS', `${svc.events.length} most recent`);
     printEvents(svc.events.slice(0, 10));
-    if (logs.length > 0) {
-
-        section('LOGS', logGroup ?? undefined);
-        printLogs(logs);
-
-}
-
-    const diagnostics = analyze({service: svc, stoppedTasks: stopped, runningTasks: running, targetHealth: tgHealth});
-
-    section('DIAGNOSTICS');
-    printDiagnostics(diagnostics);
-
-    const analysis = opts.noLlm
-        ? heuristicOnly(svc, diagnostics)
-        : await rootCause({service: svc, diagnostics, stoppedTasks: stopped, targetHealth: tgHealth, recentLogs: logs});
-
-    section('ROOT CAUSE', `${analysis.source}${analysis.model ? ` · ${analysis.model}` : ''} · ${analysis.elapsedMs}ms`);
-    printRootCause(analysis);
-
-    console.log('');
-
-    return diagnostics.some((d) => d.severity === 'error') ? 1 : 0;
 
 }
 
@@ -112,11 +139,11 @@ function section(label: string, subtitle?: string): void {
 
         console.log(`${head}  ${c.dim(subtitle)}`);
 
-} else {
+    } else {
 
         console.log(head);
 
-}
+    }
 
 }
 
@@ -146,7 +173,7 @@ function printHeader(svc: ServiceSnapshot): void {
 
         meta.push(kv('targets', c.fg(svc.targetGroupArns.map((a) => a.split('/').slice(-2, -1)[0] ?? a).join(', '))));
 
-}
+    }
     if (meta.length > 0) console.log(meta.join(sep));
 
 }
@@ -161,6 +188,29 @@ function kv(label: string, value: string): string {
 // Tables
 // ---------------------------------------------------------------------------
 
+const DEPLOYMENT_COLUMNS: Column<DeploymentSnapshot>[] = [
+    {
+        header: 'status',
+        text: (d) => d.status,
+        color: (d, t) => d.status === 'PRIMARY' ? c.primary(t) : d.status === 'ACTIVE' ? c.info(t) : c.muted(t),
+    },
+    {
+        header: 'task def',
+        text: (d) => d.taskDefinition,
+        color: (_, t) => c.fg(t),
+    },
+    {
+        header: 'rollout',
+        text: (d) => d.rolloutState,
+        color: (d, t) => colorRolloutText(d.rolloutState, t),
+    },
+    {header: 'run', text: (d) => String(d.runningCount), color: (_, t) => c.success(t), align: 'right'},
+    {header: 'des', text: (d) => String(d.desiredCount), color: (_, t) => c.fg(t), align: 'right'},
+    {header: 'pend', text: (d) => String(d.pendingCount), color: (d, t) => d.pendingCount > 0 ? c.pending(t) : c.dim(t), align: 'right'},
+    {header: 'fail', text: (d) => String(d.failedTasks), color: (d, t) => d.failedTasks > 0 ? c.error(t) : c.dim(t), align: 'right'},
+    {header: 'age', text: (d) => d.createdAt ? relTime(d.createdAt) : '—', color: (_, t) => c.muted(t), align: 'right'},
+];
+
 function printDeployments(deps: DeploymentSnapshot[]): void {
 
     if (deps.length === 0) {
@@ -168,32 +218,9 @@ function printDeployments(deps: DeploymentSnapshot[]): void {
         console.log(c.dim('  (no deployments)'));
         return;
 
-}
+    }
 
-    const cols: Column<DeploymentSnapshot>[] = [
-        {
-            header: 'status',
-            text: (d) => d.status,
-            color: (d, t) => d.status === 'PRIMARY' ? c.primary(t) : d.status === 'ACTIVE' ? c.info(t) : c.muted(t),
-        },
-        {
-            header: 'task def',
-            text: (d) => d.taskDefinition,
-            color: (_, t) => c.fg(t),
-        },
-        {
-            header: 'rollout',
-            text: (d) => d.rolloutState,
-            color: (d, t) => colorRolloutText(d.rolloutState, t),
-        },
-        {header: 'run', text: (d) => String(d.runningCount), color: (_, t) => c.success(t), align: 'right'},
-        {header: 'des', text: (d) => String(d.desiredCount), color: (_, t) => c.fg(t), align: 'right'},
-        {header: 'pend', text: (d) => String(d.pendingCount), color: (d, t) => d.pendingCount > 0 ? c.pending(t) : c.dim(t), align: 'right'},
-        {header: 'fail', text: (d) => String(d.failedTasks), color: (d, t) => d.failedTasks > 0 ? c.error(t) : c.dim(t), align: 'right'},
-        {header: 'age', text: (d) => d.createdAt ? relTime(d.createdAt) : '—', color: (_, t) => c.muted(t), align: 'right'},
-    ];
-
-    for (const line of table(deps, cols)) console.log(line);
+    for (const line of table(deps, DEPLOYMENT_COLUMNS)) console.log(line);
 
     // Per-deployment reason on its own dim line below the table — only when
     // it adds signal (skip the generic "completed" noise on healthy rollouts).
@@ -203,9 +230,41 @@ function printDeployments(deps: DeploymentSnapshot[]): void {
         if (d.rolloutState === 'COMPLETED' && /completed\.?$/i.test(d.rolloutStateReason)) continue;
         console.log(`  ${c.dim(`${d.status.toLowerCase()} →`)} ${c.muted(d.rolloutStateReason)}`);
 
-}
+    }
 
 }
+
+const RUNNING_TASK_COLUMNS: Column<TaskSnapshot>[] = [
+    {header: 'id', text: (t) => t.shortId, color: (_, t) => c.fg(t)},
+    {
+        header: 'gen',
+        text: (t) => t.onPrimaryDeployment ? 'new' : 'old',
+        color: (t, txt) => t.onPrimaryDeployment ? c.primary(txt) : c.warning(txt),
+    },
+    {header: 'task def', text: (t) => t.taskDefinition, color: (_, t) => c.fg(t)},
+    {header: 'state', text: (t) => t.lastStatus, color: (t, txt) => colorTaskStateText(t.lastStatus, txt)},
+    {header: 'health', text: (t) => t.healthStatus, color: (t, txt) => colorHealthText(t.healthStatus, txt)},
+    {header: 'cpu', text: (t) => t.cpu || '—', color: (_, t) => c.muted(t), align: 'right'},
+    {header: 'mem', text: (t) => t.memory || '—', color: (_, t) => c.muted(t), align: 'right'},
+    {header: 'az', text: (t) => t.availabilityZone ?? '—', color: (_, t) => c.muted(t)},
+    {header: 'uptime', text: (t) => t.startedAt ? relTime(t.startedAt) : '—', color: (_, t) => c.muted(t), align: 'right'},
+];
+
+const STOPPED_TASK_COLUMNS: Column<TaskSnapshot>[] = [
+    {header: 'id', text: (t) => t.shortId, color: (_, t) => c.fg(t)},
+    {header: 'task def', text: (t) => t.taskDefinition, color: (_, t) => c.fg(t)},
+    {header: 'stop code', text: (t) => t.stopCode ?? '—', color: (_, t) => c.error(t)},
+    {
+        header: 'exits',
+        text: (t) => t.containers.map((cn) => cn.exitCode === null ? '—' : String(cn.exitCode)).join(' '),
+        color: (t) => t.containers.map((cn) =>
+            cn.exitCode === null ? c.dim('—')
+                : cn.exitCode === 0 ? c.success('0')
+                    : c.error(String(cn.exitCode)),
+        ).join(' '),
+    },
+    {header: 'stopped', text: (t) => t.stoppedAt ? relTime(t.stoppedAt) : '—', color: (_, t) => c.muted(t), align: 'right'},
+];
 
 function printTasks(running: TaskSnapshot[], stopped: TaskSnapshot[]): void {
 
@@ -214,62 +273,32 @@ function printTasks(running: TaskSnapshot[], stopped: TaskSnapshot[]): void {
         console.log(c.dim('  (no tasks)'));
         return;
 
-}
+    }
 
     if (running.length > 0) {
 
-        const cols: Column<TaskSnapshot>[] = [
-            {header: 'id', text: (t) => t.shortId, color: (_, t) => c.fg(t)},
-            {
-                header: 'gen',
-                text: (t) => t.onPrimaryDeployment ? 'new' : 'old',
-                color: (t, txt) => t.onPrimaryDeployment ? c.primary(txt) : c.warning(txt),
-            },
-            {header: 'task def', text: (t) => t.taskDefinition, color: (_, t) => c.fg(t)},
-            {header: 'state', text: (t) => t.lastStatus, color: (t, txt) => colorTaskStateText(t.lastStatus, txt)},
-            {header: 'health', text: (t) => t.healthStatus, color: (t, txt) => colorHealthText(t.healthStatus, txt)},
-            {header: 'cpu', text: (t) => t.cpu || '—', color: (_, t) => c.muted(t), align: 'right'},
-            {header: 'mem', text: (t) => t.memory || '—', color: (_, t) => c.muted(t), align: 'right'},
-            {header: 'az', text: (t) => t.availabilityZone ?? '—', color: (_, t) => c.muted(t)},
-            {header: 'uptime', text: (t) => t.startedAt ? relTime(t.startedAt) : '—', color: (_, t) => c.muted(t), align: 'right'},
-        ];
+        for (const line of table(running, RUNNING_TASK_COLUMNS)) console.log(line);
 
-        for (const line of table(running, cols)) console.log(line);
+    }
+
+    if (stopped.length > 0) printStoppedTasks(stopped);
 
 }
 
-    if (stopped.length > 0) {
+function printStoppedTasks(stopped: TaskSnapshot[]): void {
 
-        const recent = stopped.slice(0, 5);
+    const recent = stopped.slice(0, 5);
 
-        console.log('');
-        console.log(`  ${c.warning('recently stopped')}  ${c.dim(`(${recent.length} of ${stopped.length})`)}`);
-        const cols: Column<TaskSnapshot>[] = [
-            {header: 'id', text: (t) => t.shortId, color: (_, t) => c.fg(t)},
-            {header: 'task def', text: (t) => t.taskDefinition, color: (_, t) => c.fg(t)},
-            {header: 'stop code', text: (t) => t.stopCode ?? '—', color: (_, t) => c.error(t)},
-            {
-                header: 'exits',
-                text: (t) => t.containers.map((cn) => cn.exitCode === null ? '—' : String(cn.exitCode)).join(' '),
-                color: (t) => t.containers.map((cn) =>
-                    cn.exitCode === null ? c.dim('—')
-                        : cn.exitCode === 0 ? c.success('0')
-                            : c.error(String(cn.exitCode)),
-                ).join(' '),
-            },
-            {header: 'stopped', text: (t) => t.stoppedAt ? relTime(t.stoppedAt) : '—', color: (_, t) => c.muted(t), align: 'right'},
-        ];
+    console.log('');
+    console.log(`  ${c.warning('recently stopped')}  ${c.dim(`(${recent.length} of ${stopped.length})`)}`);
+    for (const line of table(recent, STOPPED_TASK_COLUMNS)) console.log(line);
+    // Reasons are too long for a column; dump as a follow-up line per task.
+    for (const t of recent) {
 
-        for (const line of table(recent, cols)) console.log(line);
-        // Reasons are too long for a column; dump as a follow-up line per task.
-        for (const t of recent) {
+        if (!t.stoppedReason) continue;
+        console.log(`  ${c.dim(`${t.shortId} →`)} ${c.muted(trunc(t.stoppedReason, termWidth() - t.shortId.length - 6))}`);
 
-            if (!t.stoppedReason) continue;
-            console.log(`  ${c.dim(`${t.shortId} →`)} ${c.muted(trunc(t.stoppedReason, termWidth() - t.shortId.length - 6))}`);
-
-}
-
-}
+    }
 
 }
 
@@ -282,7 +311,7 @@ function printTargetHealth(groups: TargetHealthSnapshot[]): void {
         for (const t of g.targets) counts[t.state] = (counts[t.state] ?? 0) + 1;
         return {group: g, counts};
 
-});
+    });
     const cols: Column<typeof rows[number]>[] = [
         {header: 'group', text: (r) => r.group.targetGroupName, color: (_, t) => c.fg(t)},
         {header: 'total', text: (r) => String(r.group.targets.length), color: (_, t) => c.fg(t), align: 'right'},
@@ -305,9 +334,9 @@ function printTargetHealth(groups: TargetHealthSnapshot[]): void {
 
             console.log(`  ${c.dim(`${g.targetGroupName} →`)} ${c.fg(id)}  ${c.error(t.state)}${reason ? `  ${c.muted(trunc(reason, 100))}` : ''}`);
 
-}
+        }
 
-}
+    }
 
 }
 
@@ -318,7 +347,7 @@ function printEvents(events: ServiceEventSnapshot[]): void {
         console.log(c.dim('  (no events)'));
         return;
 
-}
+    }
     // Cap message column to the remaining width so long ARNs don't wrap.
     const reserved = 2 /* indent*/ + 8 /* time*/ + 2;
     const msgCap = Math.max(40, termWidth() - reserved - 1);
@@ -363,7 +392,7 @@ function printDiagnostics(diagnostics: Diagnostic[]): void {
         console.log(`  ${c.success('●')} ${c.fg('No issues detected.')}`);
         return;
 
-}
+    }
     for (const d of diagnostics) {
 
         const dot = d.severity === 'error' ? c.error('●') : d.severity === 'warn' ? c.warning('●') : c.info('●');
@@ -374,7 +403,7 @@ function printDiagnostics(diagnostics: Diagnostic[]): void {
         console.log(`    ${c.muted(trunc(d.detail, termWidth() - 6))}`);
         if (d.suggestion) console.log(`    ${c.info(`→ ${trunc(d.suggestion, termWidth() - 8)}`)}`);
 
-}
+    }
 
 }
 
@@ -387,14 +416,14 @@ function printRootCause(a: RootCauseAnalysis): void {
         console.log(`  ${c.warning('causes')}`);
         for (const cause of a.likelyCauses) console.log(`    ${c.dim('·')} ${c.fg(cause)}`);
 
-}
+    }
     if (a.suggestedFixes.length > 0) {
 
         console.log('');
         console.log(`  ${c.success('fixes')}`);
         for (const fix of a.suggestedFixes) console.log(`    ${c.dim('·')} ${c.fg(fix)}`);
 
-}
+    }
 
 }
 
@@ -407,12 +436,12 @@ function colorRolloutText(state: string, label: string): string {
 
     switch (state) {
 
-        case 'COMPLETED': return c.success(label);
-        case 'IN_PROGRESS': return c.rolling(label);
-        case 'FAILED': return c.error(label);
-        default: return c.muted(label);
+    case 'COMPLETED': return c.success(label);
+    case 'IN_PROGRESS': return c.rolling(label);
+    case 'FAILED': return c.error(label);
+    default: return c.muted(label);
 
-}
+    }
 
 }
 
@@ -420,16 +449,16 @@ function colorTaskStateText(state: string, label: string): string {
 
     switch (state) {
 
-        case 'RUNNING': return c.success(label);
-        case 'PENDING':
-        case 'PROVISIONING':
-        case 'ACTIVATING': return c.pending(label);
-        case 'STOPPED':
-        case 'DEPROVISIONING':
-        case 'DEACTIVATING': return c.warning(label);
-        default: return c.muted(label);
+    case 'RUNNING': return c.success(label);
+    case 'PENDING':
+    case 'PROVISIONING':
+    case 'ACTIVATING': return c.pending(label);
+    case 'STOPPED':
+    case 'DEPROVISIONING':
+    case 'DEACTIVATING': return c.warning(label);
+    default: return c.muted(label);
 
-}
+    }
 
 }
 
@@ -437,12 +466,12 @@ function colorHealthText(health: string, label: string): string {
 
     switch (health) {
 
-        case 'HEALTHY': return c.success(label);
-        case 'UNHEALTHY': return c.error(label);
-        case 'UNKNOWN': return c.dim(label);
-        default: return c.muted(label);
+    case 'HEALTHY': return c.success(label);
+    case 'UNHEALTHY': return c.error(label);
+    case 'UNKNOWN': return c.dim(label);
+    default: return c.muted(label);
 
-}
+    }
 
 }
 
@@ -450,13 +479,13 @@ function colorEventByText(severity: ServiceEventSnapshot['severity'], label: str
 
     switch (severity) {
 
-        case 'error': return c.error(label);
-        case 'warn': return c.warning(label);
-        case 'success': return c.success(label);
-        case 'info':
-        default: return c.info(label);
+    case 'error': return c.error(label);
+    case 'warn': return c.warning(label);
+    case 'success': return c.success(label);
+    case 'info':
+    default: return c.info(label);
 
-}
+    }
 
 }
 
@@ -487,7 +516,7 @@ function heuristicOnly(svc: ServiceSnapshot, diagnostics: Diagnostic[]): RootCau
             elapsedMs: 0,
         };
 
-}
+    }
     return {
         source: 'heuristic',
         summary: errors[0]?.title ?? warns[0]?.title ?? 'Service degraded.',
@@ -507,10 +536,10 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
         return await fn();
 
-} catch {
+    } catch {
 
         return fallback;
 
-}
+    }
 
 }

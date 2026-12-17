@@ -54,7 +54,7 @@ export class ClusterResolutionError extends Error {
         super(message);
         this.name = 'ClusterResolutionError';
 
-}
+    }
 
 }
 
@@ -81,12 +81,12 @@ async function loadCache(): Promise<CacheFile> {
 
         return (parsed && typeof parsed === 'object') ? (parsed as CacheFile) : {};
 
-} catch {
+    } catch {
 
         // Missing / unreadable / corrupt cache is non-fatal — we just rescan.
         return {};
 
-}
+    }
 
 }
 
@@ -97,7 +97,7 @@ async function saveCache(cache: CacheFile): Promise<void> {
         await mkdir(cacheDir(), {recursive: true});
         await writeFile(cachePath(), `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
 
-} catch {
+    } catch {
         // A failed cache write should never break the command — worst case we
         // rescan next time.
     }
@@ -124,11 +124,11 @@ async function scan(region: string): Promise<CacheEntry> {
 
                 (services[name] ??= []).push(cluster);
 
-}
+            }
 
-}
+        }
 
-}
+    }
 
     return {scannedAt: Date.now(), clusters, services};
 
@@ -177,11 +177,11 @@ export async function resolveCluster(
 
             return finalize(service, clusters, accountId, 'cache', 0);
 
-}
+        }
         // Fresh cache but service absent → it may be newly created. Fall through
         // to a rescan rather than erroring on stale data.
 
-}
+    }
 
     // 2. Scan, cache, and resolve.
     const entry = await scan(region);
@@ -198,7 +198,7 @@ export async function resolveCluster(
             + `in account ${accountId} (${region}). Check the name, your AWS profile/region, or pass --cluster.`,
         );
 
-}
+    }
     return finalize(service, clusters, accountId, 'scan', entry.clusters.length);
 
 }
@@ -218,7 +218,7 @@ function finalize(
             + 'Disambiguate with --cluster <name>.',
         );
 
-}
+    }
     return {cluster: clusters[0]!, accountId, source, clustersScanned};
 
 }

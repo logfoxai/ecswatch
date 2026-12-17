@@ -89,10 +89,10 @@ export async function withGroup<T>(title: string, fn: () => Promise<T> | T): Pro
 
         return await fn();
 
-} finally {
+    } finally {
 
         endGroup();
 
-}
+    }
 
 }

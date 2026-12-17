@@ -10,6 +10,8 @@
 // the LLM module — see `rootCause.ts`.
 
 import type {
+    ContainerSnapshot,
+    DeploymentSnapshot,
     Diagnostic,
     ServiceEventSnapshot,
     ServiceSnapshot,
@@ -34,55 +36,13 @@ interface AnalyzeInput {
 export function analyze(input: AnalyzeInput): Diagnostic[] {
 
     const out: Diagnostic[] = [];
-    const svc = input.service;
-    const primary = svc.deployments.find((d) => d.status === 'PRIMARY');
+    const primary = input.service.deployments.find((d) => d.status === 'PRIMARY');
 
     // ---- Rollout-level signals ------------------------------------------------
-    if (primary?.rolloutState === 'FAILED') {
-
-        out.push({
-            id: 'rollout-failed',
-            severity: 'error',
-            title: 'Rollout marked FAILED',
-            detail: primary.rolloutStateReason
-                || 'ECS deployment circuit breaker tripped or the new task definition could not reach steady state.',
-            suggestion: 'Inspect stopped tasks below for stopCode / exitCode and the most recent error events.',
-        });
-
-}
-    if (primary && primary.failedTasks > 0) {
-
-        out.push({
-            id: 'rollout-failed-tasks',
-            severity: 'error',
-            title: `${primary.failedTasks} failed task${primary.failedTasks === 1 ? '' : 's'} on PRIMARY`,
-            detail: `Deployment ${primary.taskDefinition} has ${primary.failedTasks} failed task(s); `
-                + `desired=${primary.desiredCount} running=${primary.runningCount} pending=${primary.pendingCount}.`,
-        });
-
-}
-
-    // Service-level "still rolling but standing still" — desired > running+pending
-    // and PRIMARY has been around a while.
-    if (primary && primary.rolloutState === 'IN_PROGRESS'
-        && primary.runningCount + primary.pendingCount < primary.desiredCount
-        && primary.createdAt && Date.now() - primary.createdAt.getTime() > 2 * 60_000) {
-
-        out.push({
-            id: 'rollout-stalled',
-            severity: 'warn',
-            title: 'Rollout has slots but no new tasks',
-            detail: `PRIMARY deployment desired=${primary.desiredCount}, running+pending=`
-                + `${primary.runningCount + primary.pendingCount}. ECS hasn't placed new tasks for `
-                + `${Math.round((Date.now() - primary.createdAt.getTime()) / 1000)}s. Likely a capacity / `
-                + 'placement constraint (Fargate subnet ENI exhaustion, missing capacity provider, or '
-                + 'unsupported runtimePlatform).',
-        });
-
-}
+    if (primary) out.push(...rolloutSignals(primary));
 
     // ---- Event-level signals --------------------------------------------------
-    out.push(...eventSignals(svc.events));
+    out.push(...eventSignals(input.service.events));
 
     // ---- Stopped task signals -------------------------------------------------
     out.push(...stoppedTaskSignals(input.stoppedTasks));
@@ -99,7 +59,67 @@ export function analyze(input: AnalyzeInput): Diagnostic[] {
         seen.add(d.id);
         return true;
 
-}).sort(severitySort);
+    }).sort(severitySort);
+
+}
+
+function rolloutSignals(primary: DeploymentSnapshot): Diagnostic[] {
+
+    const out: Diagnostic[] = [];
+
+    if (primary.rolloutState === 'FAILED') {
+
+        out.push({
+            id: 'rollout-failed',
+            severity: 'error',
+            title: 'Rollout marked FAILED',
+            detail: primary.rolloutStateReason
+                || 'ECS deployment circuit breaker tripped or the new task definition could not reach steady state.',
+            suggestion: 'Inspect stopped tasks below for stopCode / exitCode and the most recent error events.',
+        });
+
+    }
+    if (primary.failedTasks > 0) {
+
+        out.push({
+            id: 'rollout-failed-tasks',
+            severity: 'error',
+            title: `${primary.failedTasks} failed task${primary.failedTasks === 1 ? '' : 's'} on PRIMARY`,
+            detail: `Deployment ${primary.taskDefinition} has ${primary.failedTasks} failed task(s); `
+                + `desired=${primary.desiredCount} running=${primary.runningCount} pending=${primary.pendingCount}.`,
+        });
+
+    }
+
+    const stalled = stalledRolloutSignal(primary);
+
+    if (stalled) out.push(stalled);
+
+    return out;
+
+}
+
+/** Service-level "still rolling but standing still" — desired > running+pending and PRIMARY has been around a while. */
+function stalledRolloutSignal(primary: DeploymentSnapshot): Diagnostic | null {
+
+    if (primary.rolloutState !== 'IN_PROGRESS'
+        || primary.runningCount + primary.pendingCount >= primary.desiredCount
+        || !primary.createdAt || Date.now() - primary.createdAt.getTime() <= 2 * 60_000) {
+
+        return null;
+
+    }
+
+    return {
+        id: 'rollout-stalled',
+        severity: 'warn',
+        title: 'Rollout has slots but no new tasks',
+        detail: `PRIMARY deployment desired=${primary.desiredCount}, running+pending=`
+            + `${primary.runningCount + primary.pendingCount}. ECS hasn't placed new tasks for `
+            + `${Math.round((Date.now() - primary.createdAt.getTime()) / 1000)}s. Likely a capacity / `
+            + 'placement constraint (Fargate subnet ENI exhaustion, missing capacity provider, or '
+            + 'unsupported runtimePlatform).',
+    };
 
 }
 
@@ -110,6 +130,50 @@ function severitySort(a: Diagnostic, b: Diagnostic): number {
     return rank(a.severity) - rank(b.severity);
 
 }
+
+/** Event-message patterns, checked in order against each recent event (lowercased). */
+const EVENT_RULES: {matches: (m: string) => boolean; id: string; title: string; suggestion: string}[] = [
+    {
+        matches: (m) => m.includes('unable to consistently start tasks successfully'),
+        id: 'circuit-breaker-tripped',
+        title: 'Deployment circuit breaker tripped',
+        suggestion: 'ECS rolled back because it could not keep new tasks alive. Check container exit codes + logs immediately after task start.',
+    },
+    {
+        matches: (m) => m.includes('was unable to place a task'),
+        id: 'placement-failure',
+        title: 'Task placement failure',
+        suggestion: 'Fargate placement failures are usually subnet ENI exhaustion, '
+            + 'capacity-provider misconfiguration, or unsupported runtimePlatform. '
+            + 'For Fargate Spot capacity errors, retry — Spot isn\'t guaranteed.',
+    },
+    {
+        matches: (m) => m.includes('cannotpullcontainer') || m.includes('manifest does not contain'),
+        id: 'image-pull-failure',
+        title: 'Image pull / manifest failure',
+        suggestion: 'Check that the image exists and its architecture matches the task '
+            + '`runtimePlatform.cpuArchitecture`. Pushing an amd64 image to an ARM64/Graviton '
+            + 'task (or vice-versa) breaks the pull with a manifest mismatch.',
+    },
+    {
+        matches: (m) => m.includes('essential container in task exited'),
+        id: 'essential-container-exit',
+        title: 'Essential container exited',
+        suggestion: 'Inspect the recent stopped tasks below for exitCode + reason; tail container logs around the stop time.',
+    },
+    {
+        matches: (m) => m.includes('unhealthy') && m.includes('elb'),
+        id: 'elb-unhealthy',
+        title: 'ALB marked tasks unhealthy',
+        suggestion: 'Container is up but the ALB health check is failing. Verify the health-check path / port / status-code matcher matches what the app serves.',
+    },
+    {
+        matches: (m) => m.includes('no container instance met all of its requirements'),
+        id: 'no-instance-met',
+        title: 'No capacity matches task requirements',
+        suggestion: 'Task CPU/memory/architecture/AZ constraints exceed cluster capacity. On Fargate this is rare — check runtimePlatform.',
+    },
+];
 
 function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
 
@@ -123,89 +187,21 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
 
         const m = e.message.toLowerCase();
 
-        if (m.includes('unable to consistently start tasks successfully')) {
+        for (const rule of EVENT_RULES) {
 
+            if (!rule.matches(m)) continue;
             out.push({
-                id: 'circuit-breaker-tripped',
+                id: rule.id,
                 severity: 'error',
-                title: 'Deployment circuit breaker tripped',
+                title: rule.title,
                 detail: e.message,
-                suggestion: 'ECS rolled back because it could not keep new tasks alive. Check container exit codes + logs immediately after task start.',
+                suggestion: rule.suggestion,
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
-        if (m.includes('was unable to place a task')) {
-
-            out.push({
-                id: 'placement-failure',
-                severity: 'error',
-                title: 'Task placement failure',
-                detail: e.message,
-                suggestion: 'Fargate placement failures are usually subnet ENI exhaustion, '
-                    + 'capacity-provider misconfiguration, or unsupported runtimePlatform. '
-                    + 'For Fargate Spot capacity errors, retry — Spot isn\'t guaranteed.',
-                sourceEventIds: [e.id],
-            });
-
-}
-
-        if (m.includes('cannotpullcontainer') || m.includes('manifest does not contain')) {
-
-            out.push({
-                id: 'image-pull-failure',
-                severity: 'error',
-                title: 'Image pull / manifest failure',
-                detail: e.message,
-                suggestion: 'Check that the image exists and its architecture matches the task '
-                    + '`runtimePlatform.cpuArchitecture`. Pushing an amd64 image to an ARM64/Graviton '
-                    + 'task (or vice-versa) breaks the pull with a manifest mismatch.',
-                sourceEventIds: [e.id],
-            });
-
-}
-
-        if (m.includes('essential container in task exited')) {
-
-            out.push({
-                id: 'essential-container-exit',
-                severity: 'error',
-                title: 'Essential container exited',
-                detail: e.message,
-                suggestion: 'Inspect the recent stopped tasks below for exitCode + reason; tail container logs around the stop time.',
-                sourceEventIds: [e.id],
-            });
-
-}
-
-        if (m.includes('unhealthy') && m.includes('elb')) {
-
-            out.push({
-                id: 'elb-unhealthy',
-                severity: 'error',
-                title: 'ALB marked tasks unhealthy',
-                detail: e.message,
-                suggestion: 'Container is up but the ALB health check is failing. Verify the health-check path / port / status-code matcher matches what the app serves.',
-                sourceEventIds: [e.id],
-            });
-
-}
-
-        if (m.includes('no container instance met all of its requirements')) {
-
-            out.push({
-                id: 'no-instance-met',
-                severity: 'error',
-                title: 'No capacity matches task requirements',
-                detail: e.message,
-                suggestion: 'Task CPU/memory/architecture/AZ constraints exceed cluster capacity. On Fargate this is rare — check runtimePlatform.',
-                sourceEventIds: [e.id],
-            });
-
-}
-
-}
+    }
 
     return out;
 
@@ -224,28 +220,7 @@ function stoppedTaskSignals(tasks: TaskSnapshot[]): Diagnostic[] {
 
         const exits = t.containers.filter((c) => c.exitCode !== null && c.exitCode !== 0);
 
-        for (const c of exits) {
-
-            const oom = (t.stoppedReason ?? '').toLowerCase().includes('oom')
-                || c.exitCode === 137;
-
-            out.push({
-                id: `task-exit-${t.shortId}-${c.name}`,
-                severity: 'error',
-                title: oom
-                    ? `Container OOM-killed (exit ${c.exitCode}) on task ${t.shortId}`
-                    : `Container exited ${c.exitCode} on task ${t.shortId}`,
-                detail: `Container "${c.name}" stopped with exit ${c.exitCode}. `
-                    + `Task reason: ${t.stoppedReason ?? 'unknown'}. `
-                    + `Container reason: ${c.reason ?? 'none'}. `
-                    + `Image: ${c.image}.`,
-                suggestion: oom
-                    ? 'Bump the task memory or fix a memory leak. ECS OOM is a hard kill (SIGKILL).'
-                    : 'Tail the container logs in the time window around stoppedAt to find the crash.',
-                sourceTaskArns: [t.arn],
-            });
-
-}
+        out.push(...exits.map((c) => containerExitSignal(t, c)));
 
         // Some failures have no container exit code (e.g. ResourceInitializationError
         // before the container could even start). Capture those distinctly.
@@ -260,11 +235,34 @@ function stoppedTaskSignals(tasks: TaskSnapshot[]): Diagnostic[] {
                 sourceTaskArns: [t.arn],
             });
 
-}
+        }
 
-}
+    }
 
     return out;
+
+}
+
+function containerExitSignal(t: TaskSnapshot, c: ContainerSnapshot): Diagnostic {
+
+    const oom = (t.stoppedReason ?? '').toLowerCase().includes('oom')
+        || c.exitCode === 137;
+
+    return {
+        id: `task-exit-${t.shortId}-${c.name}`,
+        severity: 'error',
+        title: oom
+            ? `Container OOM-killed (exit ${c.exitCode}) on task ${t.shortId}`
+            : `Container exited ${c.exitCode} on task ${t.shortId}`,
+        detail: `Container "${c.name}" stopped with exit ${c.exitCode}. `
+            + `Task reason: ${t.stoppedReason ?? 'unknown'}. `
+            + `Container reason: ${c.reason ?? 'none'}. `
+            + `Image: ${c.image}.`,
+        suggestion: oom
+            ? 'Bump the task memory or fix a memory leak. ECS OOM is a hard kill (SIGKILL).'
+            : 'Tail the container logs in the time window around stoppedAt to find the crash.',
+        sourceTaskArns: [t.arn],
+    };
 
 }
 
@@ -272,23 +270,23 @@ function stopCodeSuggestion(code: string): string {
 
     switch (code) {
 
-        case 'TaskFailedToStart':
-            return 'ECS could not start the task. Most common: image pull failure, '
+    case 'TaskFailedToStart':
+        return 'ECS could not start the task. Most common: image pull failure, '
                 + 'execution role missing perms, or invalid task definition. Check execution role + ECR.';
-        case 'ResourceInitializationError':
-            return 'Failed before the container ran. Usually IAM (execution role can\'t pull/log) or a secrets/SSM reference that doesn\'t resolve.';
-        case 'ContainerRuntimeError':
-            return 'Container runtime failed to launch — frequently an unsupported entrypoint or platform mismatch.';
-        case 'SpotInterruption':
-            return 'Fargate Spot reclaimed capacity. Retry; consider Fargate (on-demand) for hot path services.';
-        case 'ServiceSchedulerInitiated':
-            return 'Stopped intentionally by the scheduler — usually a deploy or scaling action.';
-        case 'UserInitiated':
-            return 'Someone (or an automation) stopped this task explicitly.';
-        default:
-            return 'Inspect the full stoppedReason for the underlying cause.';
+    case 'ResourceInitializationError':
+        return 'Failed before the container ran. Usually IAM (execution role can\'t pull/log) or a secrets/SSM reference that doesn\'t resolve.';
+    case 'ContainerRuntimeError':
+        return 'Container runtime failed to launch — frequently an unsupported entrypoint or platform mismatch.';
+    case 'SpotInterruption':
+        return 'Fargate Spot reclaimed capacity. Retry; consider Fargate (on-demand) for hot path services.';
+    case 'ServiceSchedulerInitiated':
+        return 'Stopped intentionally by the scheduler — usually a deploy or scaling action.';
+    case 'UserInitiated':
+        return 'Someone (or an automation) stopped this task explicitly.';
+    default:
+        return 'Inspect the full stoppedReason for the underlying cause.';
 
-}
+    }
 
 }
 
@@ -315,7 +313,7 @@ function targetGroupSignals(groups: TargetHealthSnapshot[]): Diagnostic[] {
                     : 'Target may not be reachable from the ALB security group — check ingress + container port.',
             });
 
-}
+        }
         if (draining.length > 0) {
 
             out.push({
@@ -325,9 +323,9 @@ function targetGroupSignals(groups: TargetHealthSnapshot[]): Diagnostic[] {
                 detail: 'Normal during a deployment — old tasks finishing in-flight requests before stopping.',
             });
 
-}
+        }
 
-}
+    }
     return out;
 
 }

@@ -67,7 +67,7 @@ async function resolveContext(service: string, opts: GlobalOpts): Promise<CliCon
 
         return {service, region, cluster: explicitCluster, containerName, logGroup};
 
-}
+    }
 
     const res = await resolveCluster(region, service, {refresh: opts.refresh});
     const how = res.source === 'cache' ? 'cached' : `scanned ${res.clustersScanned} clusters`;
@@ -86,13 +86,13 @@ async function contextOrExit(service: string, opts: GlobalOpts): Promise<CliCont
 
         return await resolveContext(service, opts);
 
-} catch (err) {
+    } catch (err) {
 
         console.error(c.error(err instanceof Error ? err.message : String(err)));
         process.exitCode = 1;
         return null;
 
-}
+    }
 
 }
 
@@ -109,6 +109,17 @@ async function main(): Promise<void> {
         .option('--log-group <name>', 'CloudWatch log group (auto-resolved from task def if omitted)')
         .option('--refresh', 'force a re-scan of clusters, ignoring the resolution cache')
         .showHelpAfterError();
+
+    addWatchCommand(program);
+    addInspectCommand(program);
+    addCiCommand(program);
+    addTuiCommand(program);
+
+    await program.parseAsync(process.argv);
+
+}
+
+function addWatchCommand(program: Command): void {
 
     program
         .command('watch <service>')
@@ -127,20 +138,24 @@ async function main(): Promise<void> {
                 process.exitCode = await runCi(ctx, {once: true});
                 return;
 
-}
+            }
             const mode = cmdOpts.forceTui ? 'tui' : cmdOpts.forceCi ? 'ci' : 'auto';
 
             if (shouldUseTui(mode)) {
 
                 process.exitCode = await runTui(ctx);
 
-} else {
+            } else {
 
                 process.exitCode = await runCi(ctx, {once: false, expectedTaskDefinitionArn: cmdOpts.expectedTaskDef});
 
+            }
+
+        });
+
 }
 
-});
+function addInspectCommand(program: Command): void {
 
     program
         .command('inspect <service>')
@@ -154,7 +169,11 @@ async function main(): Promise<void> {
             if (!ctx) return;
             process.exitCode = await runSnapshot(ctx, {logLines: cmdOpts.logs, noLlm: !cmdOpts.llm});
 
-});
+        });
+
+}
+
+function addCiCommand(program: Command): void {
 
     program
         .command('ci <service>')
@@ -167,7 +186,11 @@ async function main(): Promise<void> {
             if (!ctx) return;
             process.exitCode = await runCi(ctx, {once: false, expectedTaskDefinitionArn: cmdOpts.expectedTaskDef});
 
-});
+        });
+
+}
+
+function addTuiCommand(program: Command): void {
 
     program
         .command('tui <service>')
@@ -179,9 +202,7 @@ async function main(): Promise<void> {
             if (!ctx) return;
             process.exitCode = await runTui(ctx);
 
-});
-
-    await program.parseAsync(process.argv);
+        });
 
 }
 

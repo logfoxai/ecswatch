@@ -45,19 +45,19 @@ export function Pill({children, kind = 'info'}: PillProps): React.ReactElement {
 
         switch (kind) {
 
-            case 'success': return colors.success;
-            case 'warning': return colors.warning;
-            case 'error': return colors.error;
-            case 'primary': return colors.primary;
-            case 'pending': return colors.pending;
-            case 'rolling': return colors.rolling;
-            case 'muted': return colors.badgeBg;
-            case 'info':
-            default: return colors.info;
+        case 'success': return colors.success;
+        case 'warning': return colors.warning;
+        case 'error': return colors.error;
+        case 'primary': return colors.primary;
+        case 'pending': return colors.pending;
+        case 'rolling': return colors.rolling;
+        case 'muted': return colors.badgeBg;
+        case 'info':
+        default: return colors.info;
 
-}
+        }
 
-})();
+    })();
 
     return (
         <Text backgroundColor={bg} color="#0f0f19" bold>
@@ -77,23 +77,25 @@ interface PanelProps {
 }
 
 /** Standard panel chrome: bordered Box with a colored title pill. */
-export function Panel(props: PanelProps): React.ReactElement {
+function panelAccent(kind: PanelProps['accentKind']): string {
 
-    const borderColor = props.focused ? colors.primary : colors.border;
-    const accent = (() => {
+    switch (kind) {
 
-        switch (props.accentKind) {
+    case 'success': return colors.success;
+    case 'warning': return colors.warning;
+    case 'error': return colors.error;
+    case 'primary': return colors.primary;
+    case 'accent':
+    default: return colors.accent;
 
-            case 'success': return colors.success;
-            case 'warning': return colors.warning;
-            case 'error': return colors.error;
-            case 'primary': return colors.primary;
-            case 'accent':
-            default: return colors.accent;
+    }
 
 }
 
-})();
+export function Panel(props: PanelProps): React.ReactElement {
+
+    const borderColor = props.focused ? colors.primary : colors.border;
+    const accent = panelAccent(props.accentKind);
 
     return (
         <Box

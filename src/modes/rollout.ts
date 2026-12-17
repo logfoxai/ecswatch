@@ -56,9 +56,9 @@ export function evaluateRollout(svc: ServiceSnapshot, state: RolloutWatchState):
                     || `deployment ${failed.taskDefinition} failed to reach steady state`,
             };
 
-}
+        }
 
-}
+    }
 
     if (primary.rolloutState === 'COMPLETED' && state.sawInProgress) {
 
@@ -74,11 +74,11 @@ export function evaluateRollout(svc: ServiceSnapshot, state: RolloutWatchState):
                     + `${shortArn(state.targetTaskDefinitionArn)} (deployment circuit breaker)`,
             };
 
-}
+        }
 
         return {kind: 'success', taskDefinition: primary.taskDefinition};
 
-}
+    }
 
     return {kind: 'pending'};
 

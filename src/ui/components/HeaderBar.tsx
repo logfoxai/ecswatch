@@ -16,30 +16,13 @@ interface Props {
 
 export function HeaderBar({service, lastFetchedAt, error}: Props): React.ReactElement {
 
-    if (!service) {
-
-        return (
-            <Box paddingX={1}>
-                <Pill kind="primary"> ecswatch </Pill>
-                <Text>  </Text>
-                <Muted>{error ? `error: ${error}` : 'loading…'}</Muted>
-            </Box>
-        );
-
-}
+    if (!service) return <HeaderLoading error={error} />;
     const primary = primaryDeployment(service);
     const ageMs = lastFetchedAt ? Date.now() - lastFetchedAt.getTime() : 0;
 
     return (
         <Box paddingX={1} flexDirection="row" justifyContent="space-between">
-            <Box>
-                <Pill kind="primary"> ecswatch </Pill>
-                <Text>  </Text>
-                <Text color={colors.accent} bold>{service.serviceName}</Text>
-                <Text color={colors.muted}>  on  </Text>
-                <Text color={colors.fg}>{service.clusterName}</Text>
-                <Text color={colors.muted}>  ({service.region})</Text>
-            </Box>
+            <ServiceIdentity service={service} />
             <Box>
                 <Pill kind={service.status === 'ACTIVE' ? 'success' : 'warning'}>{service.status}</Pill>
                 <Text>  </Text>
@@ -58,15 +41,42 @@ export function HeaderBar({service, lastFetchedAt, error}: Props): React.ReactEl
 
 }
 
+function HeaderLoading({error}: {error: string | null}): React.ReactElement {
+
+    return (
+        <Box paddingX={1}>
+            <Pill kind="primary"> ecswatch </Pill>
+            <Text>  </Text>
+            <Muted>{error ? `error: ${error}` : 'loading…'}</Muted>
+        </Box>
+    );
+
+}
+
+function ServiceIdentity({service}: {service: ServiceSnapshot}): React.ReactElement {
+
+    return (
+        <Box>
+            <Pill kind="primary"> ecswatch </Pill>
+            <Text>  </Text>
+            <Text color={colors.accent} bold>{service.serviceName}</Text>
+            <Text color={colors.muted}>  on  </Text>
+            <Text color={colors.fg}>{service.clusterName}</Text>
+            <Text color={colors.muted}>  ({service.region})</Text>
+        </Box>
+    );
+
+}
+
 function rolloutKind(state: string): 'success' | 'rolling' | 'error' | 'warning' {
 
     switch (state) {
 
-        case 'COMPLETED': return 'success';
-        case 'IN_PROGRESS': return 'rolling';
-        case 'FAILED': return 'error';
-        default: return 'warning';
+    case 'COMPLETED': return 'success';
+    case 'IN_PROGRESS': return 'rolling';
+    case 'FAILED': return 'error';
+    default: return 'warning';
 
-}
+    }
 
 }

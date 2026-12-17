@@ -41,17 +41,25 @@ export function Help(): React.ReactElement {
                     </Box>
                 ))}
             </Box>
-            <Box marginTop={1} flexDirection="column">
-                <Text color={colors.muted}>
-                    Tip: set{' '}
-                    <Text color={colors.primary}>ANTHROPIC_API_KEY</Text> or{' '}
-                    <Text color={colors.primary}>OPENAI_API_KEY</Text> for API-backed analysis.
-                </Text>
-                <Text color={colors.muted}>
-                    Tip: override the chain with{' '}
-                    <Text color={colors.primary}>ECSWATCH_LLM_MODELS=anthropic:claude-sonnet-4-6,openai:gpt-5</Text>.
-                </Text>
-            </Box>
+            <LlmTips />
+        </Box>
+    );
+
+}
+
+function LlmTips(): React.ReactElement {
+
+    return (
+        <Box marginTop={1} flexDirection="column">
+            <Text color={colors.muted}>
+                Tip: set{' '}
+                <Text color={colors.primary}>ANTHROPIC_API_KEY</Text> or{' '}
+                <Text color={colors.primary}>OPENAI_API_KEY</Text> for API-backed analysis.
+            </Text>
+            <Text color={colors.muted}>
+                Tip: override the chain with{' '}
+                <Text color={colors.primary}>ECSWATCH_LLM_MODELS=anthropic:claude-sonnet-4-6,openai:gpt-5</Text>.
+            </Text>
         </Box>
     );
 

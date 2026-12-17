@@ -54,7 +54,7 @@ function parseChain(raw: string | undefined): ModelSpec[] {
         if (provider !== 'anthropic' && provider !== 'openai') continue;
         out.push({provider: provider as LlmProvider, model});
 
-}
+    }
     return out.length > 0 ? out : DEFAULT_CHAIN;
 
 }
@@ -98,11 +98,11 @@ async function callAnthropic(apiKey: string, model: string, req: LlmRequest): Pr
         if (!text) throw new Error('empty_completion');
         return text;
 
-} finally {
+    } finally {
 
         clearTimeout(timer);
 
-}
+    }
 
 }
 
@@ -128,11 +128,11 @@ async function callOpenAI(apiKey: string, model: string, req: LlmRequest): Promi
         if (!text) throw new Error('empty_completion');
         return text;
 
-} finally {
+    } finally {
 
         clearTimeout(timer);
 
-}
+    }
 
 }
 
@@ -164,27 +164,29 @@ export async function callLlm(req: LlmRequest): Promise<LlmResult> {
                 elapsedMs: Date.now() - start,
             };
 
-} catch (err) {
+        } catch (err) {
 
             const msg = err instanceof Error ? err.message : String(err);
 
             attempts.push({provider: spec.provider, model: spec.model, error: msg});
 
-}
+        }
 
-}
+    }
 
-    if (usable === 0) {
-
-        return {
-            status: 'unavailable',
-            reason: 'no API key set for any provider in chain '
-                + `(${chain.map((s) => `${s.provider}:${s.model}`).join(',')}). `
-                + 'Set ANTHROPIC_API_KEY or OPENAI_API_KEY to enable LLM analysis.',
-        };
-
-}
+    if (usable === 0) return noKeyResult(chain);
     return {status: 'failed', attempts};
+
+}
+
+function noKeyResult(chain: ReturnType<typeof parseChain>): LlmResult {
+
+    return {
+        status: 'unavailable',
+        reason: 'no API key set for any provider in chain '
+            + `(${chain.map((s) => `${s.provider}:${s.model}`).join(',')}). `
+            + 'Set ANTHROPIC_API_KEY or OPENAI_API_KEY to enable LLM analysis.',
+    };
 
 }
 

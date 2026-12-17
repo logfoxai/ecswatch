@@ -18,37 +18,39 @@ export function HealthPanel({groups, focused, flexGrow}: Props): React.ReactElem
     return (
         <Panel title="2 · Target health" focused={focused} accentKind="success" flexGrow={flexGrow}>
             {groups.length === 0 ? <Muted>(no target groups attached)</Muted> : null}
-            {groups.map((g) => {
-
-                const counts: Record<string, number> = {};
-
-                for (const t of g.targets) counts[t.state] = (counts[t.state] ?? 0) + 1;
-                const unhealthy = g.targets.filter((t) => t.state !== 'healthy');
-
-                return (
-                    <Box flexDirection="column" key={g.targetGroupArn} marginBottom={1}>
-                        <Box>
-                            <Text color={colors.fg} bold>{g.targetGroupName}</Text>
-                            <Text>  </Text>
-                            {Object.entries(counts).map(([state, n]) => (
-                                <Text key={state} color={stateColor(state)}>{state}={n}  </Text>
-                            ))}
-                        </Box>
-                        {unhealthy.map((t) => (
-                            <Box key={`${t.id}-${t.port}`}>
-                                <Text color={colors.error}>● </Text>
-                                <Text color={colors.fg}>{t.id}{t.port ? `:${t.port}` : ''}</Text>
-                                <Text>  </Text>
-                                <Text color={colors.error}>{t.state}</Text>
-                                {t.reason ? <Muted>  {t.reason}</Muted> : null}
-                                {t.description ? <Muted>  {truncate(t.description, 60)}</Muted> : null}
-                            </Box>
-                        ))}
-                    </Box>
-                );
-
-})}
+            {groups.map((g) => <TargetGroupRow key={g.targetGroupArn} group={g} />)}
         </Panel>
+    );
+
+}
+
+function TargetGroupRow({group: g}: {group: TargetHealthSnapshot}): React.ReactElement {
+
+    const counts: Record<string, number> = {};
+
+    for (const t of g.targets) counts[t.state] = (counts[t.state] ?? 0) + 1;
+    const unhealthy = g.targets.filter((t) => t.state !== 'healthy');
+
+    return (
+        <Box flexDirection="column" marginBottom={1}>
+            <Box>
+                <Text color={colors.fg} bold>{g.targetGroupName}</Text>
+                <Text>  </Text>
+                {Object.entries(counts).map(([state, n]) => (
+                    <Text key={state} color={stateColor(state)}>{state}={n}  </Text>
+                ))}
+            </Box>
+            {unhealthy.map((t) => (
+                <Box key={`${t.id}-${t.port}`}>
+                    <Text color={colors.error}>● </Text>
+                    <Text color={colors.fg}>{t.id}{t.port ? `:${t.port}` : ''}</Text>
+                    <Text>  </Text>
+                    <Text color={colors.error}>{t.state}</Text>
+                    {t.reason ? <Muted>  {t.reason}</Muted> : null}
+                    {t.description ? <Muted>  {truncate(t.description, 60)}</Muted> : null}
+                </Box>
+            ))}
+        </Box>
     );
 
 }

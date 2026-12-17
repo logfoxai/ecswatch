@@ -16,6 +16,7 @@
 
 import {c} from '../theme.js';
 
+// eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
 
 /** Visible character count, ignoring ANSI SGR escapes. */
@@ -54,41 +55,10 @@ export function table<T>(rows: T[], cols: Column<T>[], opts: TableOptions = {}):
     const indent = opts.indent ?? '  ';
     const gap = opts.gap ?? '  ';
 
-    const widths: number[] = cols.map((col) => {
-
-        let w = col.header.length;
-
-        for (const row of rows) {
-
-            const len = col.text(row).length;
-
-            if (len > w) w = len;
-
-}
-        if (col.minWidth && w < col.minWidth) w = col.minWidth;
-        if (col.maxWidth && w > col.maxWidth) w = col.maxWidth;
-        return w;
-
-});
-
+    const widths = columnWidths(rows, cols);
     const lines: string[] = [];
 
-    if (!opts.noHeader) {
-
-        const lastIdx = cols.length - 1;
-        const headers = cols.map((col, i) => {
-
-            const w = widths[i] ?? 0;
-            const text = col.header.toUpperCase();
-
-            if (i === lastIdx && (col.align ?? 'left') === 'left') return c.muted(text);
-            return c.muted(padPlain(text, w, col.align ?? 'left'));
-
-});
-
-        lines.push(indent + headers.join(gap));
-
-}
+    if (!opts.noHeader) lines.push(indent + headerCells(cols, widths).join(gap));
 
     const last = cols.length - 1;
 
@@ -106,13 +76,50 @@ export function table<T>(rows: T[], cols: Column<T>[], opts: TableOptions = {}):
             if (i === last && (col.align ?? 'left') === 'left') return colored;
             return padColored(colored, plain.length, w, col.align ?? 'left');
 
-});
+        });
 
         lines.push(indent + cells.join(gap));
 
-}
+    }
 
     return lines;
+
+}
+
+function columnWidths<T>(rows: T[], cols: Column<T>[]): number[] {
+
+    return cols.map((col) => {
+
+        let w = col.header.length;
+
+        for (const row of rows) {
+
+            const len = col.text(row).length;
+
+            if (len > w) w = len;
+
+        }
+        if (col.minWidth && w < col.minWidth) w = col.minWidth;
+        if (col.maxWidth && w > col.maxWidth) w = col.maxWidth;
+        return w;
+
+    });
+
+}
+
+function headerCells<T>(cols: Column<T>[], widths: number[]): string[] {
+
+    const lastIdx = cols.length - 1;
+
+    return cols.map((col, i) => {
+
+        const w = widths[i] ?? 0;
+        const text = col.header.toUpperCase();
+
+        if (i === lastIdx && (col.align ?? 'left') === 'left') return c.muted(text);
+        return c.muted(padPlain(text, w, col.align ?? 'left'));
+
+    });
 
 }
 
