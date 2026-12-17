@@ -89,7 +89,11 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
             setHasInitialData(true);
             setLastFetchedAt(new Date());
 
-            const [running, stopped, tgHealth, td] = await fetchSecondary(ctx, svc, Boolean(logGroup));
+            const [running, stopped, tgHealth, td] = await fetchSecondary(
+                {region: ctx.region, cluster: ctx.cluster, service: ctx.service},
+                svc,
+                Boolean(logGroup),
+            );
 
             if (!mounted.current) return;
             setRunningTasks(running);
@@ -185,7 +189,7 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
  * an error banner — they degrade gracefully (empty arrays).
  */
 function fetchSecondary(
-    ctx: CliContext,
+    ctx: Pick<CliContext, 'region' | 'cluster' | 'service'>,
     svc: ServiceSnapshot,
     logGroupKnown: boolean,
 ): Promise<[TaskSnapshot[], TaskSnapshot[], TargetHealthSnapshot[], TaskDefSummary | null]> {
