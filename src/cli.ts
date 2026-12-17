@@ -67,7 +67,7 @@ async function resolveContext(service: string, opts: GlobalOpts): Promise<CliCon
 
         return {service, region, cluster: explicitCluster, containerName, logGroup};
 
-}
+    }
 
     const res = await resolveCluster(region, service, {refresh: opts.refresh});
     const how = res.source === 'cache' ? 'cached' : `scanned ${res.clustersScanned} clusters`;
@@ -86,13 +86,13 @@ async function contextOrExit(service: string, opts: GlobalOpts): Promise<CliCont
 
         return await resolveContext(service, opts);
 
-} catch (err) {
+    } catch (err) {
 
         console.error(c.error(err instanceof Error ? err.message : String(err)));
         process.exitCode = 1;
         return null;
 
-}
+    }
 
 }
 
@@ -127,20 +127,20 @@ async function main(): Promise<void> {
                 process.exitCode = await runCi(ctx, {once: true});
                 return;
 
-}
+            }
             const mode = cmdOpts.forceTui ? 'tui' : cmdOpts.forceCi ? 'ci' : 'auto';
 
             if (shouldUseTui(mode)) {
 
                 process.exitCode = await runTui(ctx);
 
-} else {
+            } else {
 
                 process.exitCode = await runCi(ctx, {once: false, expectedTaskDefinitionArn: cmdOpts.expectedTaskDef});
 
-}
+            }
 
-});
+        });
 
     program
         .command('inspect <service>')
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
             if (!ctx) return;
             process.exitCode = await runSnapshot(ctx, {logLines: cmdOpts.logs, noLlm: !cmdOpts.llm});
 
-});
+        });
 
     program
         .command('ci <service>')
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
             if (!ctx) return;
             process.exitCode = await runCi(ctx, {once: false, expectedTaskDefinitionArn: cmdOpts.expectedTaskDef});
 
-});
+        });
 
     program
         .command('tui <service>')
@@ -179,7 +179,7 @@ async function main(): Promise<void> {
             if (!ctx) return;
             process.exitCode = await runTui(ctx);
 
-});
+        });
 
     await program.parseAsync(process.argv);
 

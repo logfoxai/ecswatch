@@ -26,7 +26,7 @@ export function HeaderBar({service, lastFetchedAt, error}: Props): React.ReactEl
             </Box>
         );
 
-}
+    }
     const primary = primaryDeployment(service);
     const ageMs = lastFetchedAt ? Date.now() - lastFetchedAt.getTime() : 0;
 
@@ -62,11 +62,11 @@ function rolloutKind(state: string): 'success' | 'rolling' | 'error' | 'warning'
 
     switch (state) {
 
-        case 'COMPLETED': return 'success';
-        case 'IN_PROGRESS': return 'rolling';
-        case 'FAILED': return 'error';
-        default: return 'warning';
+    case 'COMPLETED': return 'success';
+    case 'IN_PROGRESS': return 'rolling';
+    case 'FAILED': return 'error';
+    default: return 'warning';
 
-}
+    }
 
 }

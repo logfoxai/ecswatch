@@ -72,10 +72,10 @@ export async function tail(
             collected++;
             if (collected >= limit) break;
 
-}
+        }
         nextToken = collected >= limit ? undefined : out.nextToken;
 
-} while (nextToken);
+    } while (nextToken);
 
     return lines.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
@@ -115,10 +115,10 @@ async function fetchWindow(
                 severity: classify(message),
             });
 
-}
+        }
         nextToken = out.nextToken;
 
-} while (nextToken);
+    } while (nextToken);
     return lines.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
 }
@@ -164,7 +164,7 @@ export async function tailLastLines(
         end = start;
         windowMs *= 4;
 
-}
+    }
 
     return collected.slice(-n);
 
@@ -194,7 +194,7 @@ export function lastLinesPerStream(lines: LogLine[], perStream: number): LogLine
         if (arr) arr.push(line);
         else byStream.set(line.stream, [line]);
 
-}
+    }
 
     const out: LogLine[] = [];
 
@@ -204,7 +204,7 @@ export function lastLinesPerStream(lines: LogLine[], perStream: number): LogLine
 
         out.push(...sorted.slice(-perStream));
 
-}
+    }
 
     return out.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
@@ -302,9 +302,9 @@ export async function* follow(
 
                     cursor = ev.timestamp; // advance cursor past newest event
 
-}
+                }
 
-}
+            }
 
             // Trim the seen-set so it doesn't grow unbounded over hours of streaming.
             trimSeenSet(seen);
@@ -312,7 +312,7 @@ export async function* follow(
             fresh.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
             for (const line of fresh) yield line;
 
-} catch {
+        } catch {
             // Swallow transient errors (throttling, expired creds mid-refresh).
             // Next iteration will retry; the AWS SDK has its own backoff.
         }
@@ -322,7 +322,7 @@ export async function* follow(
 
         await new Promise<void>((resolve) => setTimeout(resolve, interval));
 
-}
+    }
 
 }
 
@@ -340,6 +340,6 @@ function trimSeenSet(seen: Set<string>): void {
         if (i++ >= drop) break;
         seen.delete(k);
 
-}
+    }
 
 }

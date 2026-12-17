@@ -49,7 +49,7 @@ export function analyze(input: AnalyzeInput): Diagnostic[] {
             suggestion: 'Inspect stopped tasks below for stopCode / exitCode and the most recent error events.',
         });
 
-}
+    }
     if (primary && primary.failedTasks > 0) {
 
         out.push({
@@ -60,7 +60,7 @@ export function analyze(input: AnalyzeInput): Diagnostic[] {
                 + `desired=${primary.desiredCount} running=${primary.runningCount} pending=${primary.pendingCount}.`,
         });
 
-}
+    }
 
     // Service-level "still rolling but standing still" — desired > running+pending
     // and PRIMARY has been around a while.
@@ -79,7 +79,7 @@ export function analyze(input: AnalyzeInput): Diagnostic[] {
                 + 'unsupported runtimePlatform).',
         });
 
-}
+    }
 
     // ---- Event-level signals --------------------------------------------------
     out.push(...eventSignals(svc.events));
@@ -99,7 +99,7 @@ export function analyze(input: AnalyzeInput): Diagnostic[] {
         seen.add(d.id);
         return true;
 
-}).sort(severitySort);
+    }).sort(severitySort);
 
 }
 
@@ -134,7 +134,7 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
         if (m.includes('was unable to place a task')) {
 
@@ -149,7 +149,7 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
         if (m.includes('cannotpullcontainer') || m.includes('manifest does not contain')) {
 
@@ -164,7 +164,7 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
         if (m.includes('essential container in task exited')) {
 
@@ -177,7 +177,7 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
         if (m.includes('unhealthy') && m.includes('elb')) {
 
@@ -190,7 +190,7 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
         if (m.includes('no container instance met all of its requirements')) {
 
@@ -203,9 +203,9 @@ function eventSignals(events: ServiceEventSnapshot[]): Diagnostic[] {
                 sourceEventIds: [e.id],
             });
 
-}
+        }
 
-}
+    }
 
     return out;
 
@@ -245,7 +245,7 @@ function stoppedTaskSignals(tasks: TaskSnapshot[]): Diagnostic[] {
                 sourceTaskArns: [t.arn],
             });
 
-}
+        }
 
         // Some failures have no container exit code (e.g. ResourceInitializationError
         // before the container could even start). Capture those distinctly.
@@ -260,9 +260,9 @@ function stoppedTaskSignals(tasks: TaskSnapshot[]): Diagnostic[] {
                 sourceTaskArns: [t.arn],
             });
 
-}
+        }
 
-}
+    }
 
     return out;
 
@@ -272,23 +272,23 @@ function stopCodeSuggestion(code: string): string {
 
     switch (code) {
 
-        case 'TaskFailedToStart':
-            return 'ECS could not start the task. Most common: image pull failure, '
+    case 'TaskFailedToStart':
+        return 'ECS could not start the task. Most common: image pull failure, '
                 + 'execution role missing perms, or invalid task definition. Check execution role + ECR.';
-        case 'ResourceInitializationError':
-            return 'Failed before the container ran. Usually IAM (execution role can\'t pull/log) or a secrets/SSM reference that doesn\'t resolve.';
-        case 'ContainerRuntimeError':
-            return 'Container runtime failed to launch — frequently an unsupported entrypoint or platform mismatch.';
-        case 'SpotInterruption':
-            return 'Fargate Spot reclaimed capacity. Retry; consider Fargate (on-demand) for hot path services.';
-        case 'ServiceSchedulerInitiated':
-            return 'Stopped intentionally by the scheduler — usually a deploy or scaling action.';
-        case 'UserInitiated':
-            return 'Someone (or an automation) stopped this task explicitly.';
-        default:
-            return 'Inspect the full stoppedReason for the underlying cause.';
+    case 'ResourceInitializationError':
+        return 'Failed before the container ran. Usually IAM (execution role can\'t pull/log) or a secrets/SSM reference that doesn\'t resolve.';
+    case 'ContainerRuntimeError':
+        return 'Container runtime failed to launch — frequently an unsupported entrypoint or platform mismatch.';
+    case 'SpotInterruption':
+        return 'Fargate Spot reclaimed capacity. Retry; consider Fargate (on-demand) for hot path services.';
+    case 'ServiceSchedulerInitiated':
+        return 'Stopped intentionally by the scheduler — usually a deploy or scaling action.';
+    case 'UserInitiated':
+        return 'Someone (or an automation) stopped this task explicitly.';
+    default:
+        return 'Inspect the full stoppedReason for the underlying cause.';
 
-}
+    }
 
 }
 
@@ -315,7 +315,7 @@ function targetGroupSignals(groups: TargetHealthSnapshot[]): Diagnostic[] {
                     : 'Target may not be reachable from the ALB security group — check ingress + container port.',
             });
 
-}
+        }
         if (draining.length > 0) {
 
             out.push({
@@ -325,9 +325,9 @@ function targetGroupSignals(groups: TargetHealthSnapshot[]): Diagnostic[] {
                 detail: 'Normal during a deployment — old tasks finishing in-flight requests before stopping.',
             });
 
-}
+        }
 
-}
+    }
     return out;
 
 }

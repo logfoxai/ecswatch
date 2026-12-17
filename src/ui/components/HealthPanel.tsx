@@ -47,7 +47,7 @@ export function HealthPanel({groups, focused, flexGrow}: Props): React.ReactElem
                     </Box>
                 );
 
-})}
+            })}
         </Panel>
     );
 

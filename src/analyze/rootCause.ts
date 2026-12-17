@@ -57,7 +57,7 @@ export async function rootCause(input: AnalyzeInput): Promise<RootCauseAnalysis>
 
         return heuristicSummary(input);
 
-}
+    }
 
     if (!llmConfigured()) return heuristicSummary(input);
 
@@ -80,7 +80,7 @@ export async function rootCause(input: AnalyzeInput): Promise<RootCauseAnalysis>
             summary: `${fallback.summary} (LLM unavailable; using heuristic analysis)`,
         };
 
-}
+    }
 
     const parsed = parseLlmResponse(result.text);
 
@@ -199,31 +199,31 @@ function parseLlmResponse(text: string): ParsedLlm {
             summary = line.slice('SUMMARY:'.length).trim();
             continue;
 
-}
+        }
         if (upper.startsWith('CAUSES:')) {
 
- section = 'causes'; continue;
+            section = 'causes'; continue;
 
-}
+        }
         if (upper.startsWith('FIXES:')) {
 
- section = 'fixes'; continue;
+            section = 'fixes'; continue;
 
-}
+        }
 
         if (section === 'summary' && !summary) {
 
             summary = line.trim();
             continue;
 
-}
+        }
         const bullet = line.replace(/^[-*•]\s*/, '').trim();
 
         if (!bullet) continue;
         if (section === 'causes') causes.push(bullet);
         else if (section === 'fixes') fixes.push(bullet);
 
-}
+    }
 
     return {summary, causes, fixes};
 
@@ -246,7 +246,7 @@ function heuristicSummary(input: AnalyzeInput): RootCauseAnalysis {
             elapsedMs: 0,
         };
 
-}
+    }
 
     const summary = errors[0]?.title ?? warns[0]?.title ?? 'Service degraded.';
     const causes = [...errors, ...warns].slice(0, 5).map((d) => `${d.title}: ${d.detail}`);

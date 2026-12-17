@@ -55,18 +55,18 @@ function classifyEvent(message: string): ServiceEventSnapshot['severity'] {
 
         return 'error';
 
-}
+    }
     if (m.includes('stopped') || m.includes('draining') || m.includes('deregistered')) {
 
         return 'warn';
 
-}
+    }
     if (m.includes('has started') || m.includes('registered')
         || m.includes('reached a steady state') || m.includes('has completed')) {
 
         return 'success';
 
-}
+    }
     return 'info';
 
 }
@@ -100,7 +100,7 @@ function normalizeService(svc: Service, region: string): ServiceSnapshot {
             updatedAt: d.updatedAt ?? null,
         };
 
-});
+    });
 
     return {
         serviceName: svc.serviceName ?? '?',
@@ -148,7 +148,7 @@ export async function describeService(
             + 'Check the service name, --cluster, your region, and AWS credentials.',
         );
 
-}
+    }
     return normalizeService(svc, region);
 
 }
@@ -298,10 +298,10 @@ export async function listAllClusters(region: string): Promise<string[]> {
 
             if (name) names.push(name);
 
-}
+        }
         nextToken = out.nextToken;
 
-} while (nextToken);
+    } while (nextToken);
     return names;
 
 }
@@ -326,10 +326,10 @@ export async function listAllServices(region: string, cluster: string): Promise<
 
             if (name) names.push(name);
 
-}
+        }
         nextToken = out.nextToken;
 
-} while (nextToken);
+    } while (nextToken);
     return names;
 
 }

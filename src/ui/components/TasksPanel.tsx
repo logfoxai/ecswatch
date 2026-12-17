@@ -67,7 +67,7 @@ export function TasksPanel({running, stopped, focused, flexGrow}: Props): React.
                             </Box>
                         );
 
-})}
+                    })}
                 </Box>
                 : null}
         </Panel>
@@ -79,15 +79,15 @@ function statusColor(status: string): string {
 
     switch (status) {
 
-        case 'RUNNING': return colors.success;
-        case 'PENDING':
-        case 'PROVISIONING':
-        case 'ACTIVATING': return colors.pending;
-        case 'STOPPED':
-        case 'DEPROVISIONING': return colors.warning;
-        default: return colors.muted;
+    case 'RUNNING': return colors.success;
+    case 'PENDING':
+    case 'PROVISIONING':
+    case 'ACTIVATING': return colors.pending;
+    case 'STOPPED':
+    case 'DEPROVISIONING': return colors.warning;
+    default: return colors.muted;
 
-}
+    }
 
 }
 
@@ -95,12 +95,12 @@ function healthColor(status: string): string {
 
     switch (status) {
 
-        case 'HEALTHY': return colors.success;
-        case 'UNHEALTHY': return colors.error;
-        case 'UNKNOWN': return colors.dim;
-        default: return colors.muted;
+    case 'HEALTHY': return colors.success;
+    case 'UNHEALTHY': return colors.error;
+    case 'UNKNOWN': return colors.dim;
+    default: return colors.muted;
 
-}
+    }
 
 }
 

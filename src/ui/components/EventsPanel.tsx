@@ -36,13 +36,13 @@ function severityColor(s: ServiceEventSnapshot['severity']): string {
 
     switch (s) {
 
-        case 'error': return colors.error;
-        case 'warn': return colors.warning;
-        case 'success': return colors.success;
-        case 'info':
-        default: return colors.info;
+    case 'error': return colors.error;
+    case 'warn': return colors.warning;
+    case 'success': return colors.success;
+    case 'info':
+    default: return colors.info;
 
-}
+    }
 
 }
 

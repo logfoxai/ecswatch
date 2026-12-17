@@ -63,12 +63,12 @@ function rolloutKind(s: string): 'success' | 'rolling' | 'error' | 'warning' {
 
     switch (s) {
 
-        case 'COMPLETED': return 'success';
-        case 'IN_PROGRESS': return 'rolling';
-        case 'FAILED': return 'error';
-        default: return 'warning';
+    case 'COMPLETED': return 'success';
+    case 'IN_PROGRESS': return 'rolling';
+    case 'FAILED': return 'error';
+    default: return 'warning';
 
-}
+    }
 
 }
 

@@ -42,7 +42,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
 
         svc = await describeService(ctx.region, ctx.cluster, ctx.service);
 
-} catch (err) {
+    } catch (err) {
 
         const msg = err instanceof Error ? err.message : String(err);
 
@@ -50,14 +50,14 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
         console.error(c.error(msg));
         return 1;
 
-}
+    }
 
     if (opts.once) {
 
         printSnapshot(svc);
         return 0;
 
-}
+    }
 
     const startedAt = Date.now();
     const seenEventIds = new Set<string>(svc.events.map((e) => e.id));
@@ -73,7 +73,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
 
         process.exit(130);
 
-};
+    };
 
     process.on('SIGINT', onSigint);
 
@@ -85,7 +85,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
 
             svc = await describeService(ctx.region, ctx.cluster, ctx.service);
 
-} catch (err) {
+        } catch (err) {
 
             const msg = err instanceof Error ? err.message : String(err);
 
@@ -93,7 +93,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
             await sleep(POLL_MS);
             continue;
 
-}
+        }
 
         // Print new events (chronological).
         const fresh = svc.events
@@ -105,7 +105,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
             seenEventIds.add(e.id);
             console.log(`  ${TAG} ${colorEventMessage(e.message)}`);
 
-}
+        }
 
         const primary = primaryDeployment(svc);
 
@@ -122,13 +122,13 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
                 lastPending = pending;
                 lastRollout = rollout;
 
-}
+            }
             if (rollout === 'IN_PROGRESS') {
 
                 sawInProgress = true;
                 if (!targetTaskDefArn) targetTaskDefArn = primary.taskDefinitionArn;
 
-}
+            }
 
             const outcome = evaluateRollout(svc, {sawInProgress, targetTaskDefinitionArn: targetTaskDefArn});
 
@@ -140,7 +140,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
                 process.removeListener('SIGINT', onSigint);
                 return 0;
 
-}
+            }
             if (outcome.kind === 'failed') {
 
                 console.log('');
@@ -149,13 +149,13 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
                 process.removeListener('SIGINT', onSigint);
                 return 1;
 
-}
+            }
 
-}
+        }
 
         await sleep(POLL_MS);
 
-}
+    }
 
 }
 
@@ -166,7 +166,7 @@ function printProgress(desired: number, running: number, pending: number, rollou
         console.log(`  ${TAG} ${c.muted('deployment starting…')}`);
         return;
 
-}
+    }
     const bar = progressBar(running, desired);
 
     console.log(`  ${TAG} ${bar} ${c.fg(`${running}/${desired}`)} running, ${c.pending(`${pending}`)} pending ${colorRolloutState(rollout)}`);
@@ -203,7 +203,7 @@ function printSnapshot(svc: ServiceSnapshot): void {
 
         console.log(`${c.muted('rollout:')}    ${colorRolloutState(primary.rolloutState)}${primary.rolloutStateReason ? `  ${c.muted(primary.rolloutStateReason)}` : ''}`);
 
-}
+    }
     console.log(c.accent('━'.repeat(60)));
     console.log(c.muted('Recent events:'));
     for (const e of svc.events.slice(0, 8)) {
@@ -212,7 +212,7 @@ function printSnapshot(svc: ServiceSnapshot): void {
 
         console.log(`  ${stamp}  ${colorEventMessage(e.message)}`);
 
-}
+    }
 
 }
 
@@ -240,7 +240,7 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
                 console.log(c.muted('  (no recently stopped tasks)'));
                 return;
 
-}
+            }
             for (const t of stopped.slice(0, 8)) {
 
                 console.log(`  ${c.warning('●')} ${c.fg(t.shortId)} ${c.muted(`(${t.taskDefinition})`)}`);
@@ -252,17 +252,17 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
 
                     console.log(`    ${c.muted('container:')}  ${c.fg(cont.name)} ${c.muted('exit=')}${exit} ${cont.reason ? c.dim(cont.reason) : ''}`);
 
-}
+                }
 
-}
+            }
 
-} catch (err) {
+        } catch (err) {
 
             console.log(c.dim(`  (could not list stopped tasks: ${err instanceof Error ? err.message : String(err)})`));
 
-}
+        }
 
-});
+    });
 
     let logGroup: string | null = ctx.logGroup;
 
@@ -274,11 +274,11 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
 
             logGroup = td.logGroup;
 
-} catch {
+        } catch {
             // best effort
         }
 
-}
+    }
 
     let logs: LogLine[] = [];
 
@@ -301,18 +301,18 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
                     console.log(c.muted('  (no log events in the last 15m)'));
                     return;
 
-}
+                }
                 printLogsByStream(logs);
 
-} catch (err) {
+            } catch (err) {
 
                 console.log(c.dim(`  (could not tail logs: ${err instanceof Error ? err.message : String(err)})`));
 
-}
+            }
 
-});
+        });
 
-}
+    }
 
     const stoppedForAnalysis = await safe(
         () => getRecentStoppedTasks(ctx.region, ctx.cluster, ctx.service, svc.primaryTaskDefinitionArn),
@@ -330,7 +330,7 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
             console.log(c.muted('  (no diagnostics matched — see snapshot / events above)'));
             return;
 
-}
+        }
         for (const d of diagnostics) {
 
             const tag = d.severity === 'error' ? c.error('[ERROR]')
@@ -340,9 +340,9 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
             console.log(`    ${c.muted(d.detail)}`);
             if (d.suggestion) console.log(`    ${c.info(`→ ${d.suggestion}`)}`);
 
-}
+        }
 
-});
+    });
 
     await gh.withGroup('ecswatch: root cause analysis', async () => {
 
@@ -364,15 +364,15 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
             console.log(`  ${c.accent('CAUSES:')}`);
             for (const cause of analysis.likelyCauses) console.log(`    ${c.warning('•')} ${c.fg(cause)}`);
 
-}
+        }
         if (analysis.suggestedFixes.length > 0) {
 
             console.log(`  ${c.accent('FIXES:')}`);
             for (const fix of analysis.suggestedFixes) console.log(`    ${c.success('•')} ${c.fg(fix)}`);
 
-}
+        }
 
-});
+    });
 
 }
 
@@ -390,7 +390,7 @@ function printLogsByStream(lines: LogLine[]): void {
         if (arr) arr.push(line);
         else byStream.set(line.stream, [line]);
 
-}
+    }
 
     for (const [stream, streamLines] of byStream) {
 
@@ -404,9 +404,9 @@ function printLogsByStream(lines: LogLine[]): void {
 
             console.log(`  ${stamp}  ${colored}`);
 
-}
+        }
 
-}
+    }
 
 }
 
@@ -422,10 +422,10 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
         return await fn();
 
-} catch {
+    } catch {
 
         return fallback;
 
-}
+    }
 
 }

@@ -71,7 +71,7 @@ export function Footer({showMenu}: Props): React.ReactElement {
             </Box>
         );
 
-}
+    }
 
     // Cramped: either the expanded (wrapped) list, or a compact hint.
     if (showMenu) {
@@ -87,7 +87,7 @@ export function Footer({showMenu}: Props): React.ReactElement {
             </Box>
         );
 
-}
+    }
 
     return (
         <Box paddingX={1}>

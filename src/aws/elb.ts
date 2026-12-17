@@ -31,9 +31,9 @@ export async function describeTargetHealth(
 
             arnToName.set(tg.TargetGroupArn, tg.TargetGroupName);
 
-}
+        }
 
-}
+    }
 
     const snapshots: TargetHealthSnapshot[] = [];
 
@@ -55,7 +55,7 @@ export async function describeTargetHealth(
             })),
         });
 
-}
+    }
     return snapshots;
 
 }

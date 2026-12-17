@@ -52,9 +52,9 @@ export function useLogStream(region: string, logGroup: string | null): LogStream
 
                 return combined.length > MAX_LINES ? combined.slice(combined.length - MAX_LINES) : combined;
 
-});
+            });
 
-};
+        };
 
         flushTimer.current = setInterval(flush, 250);
 
@@ -86,19 +86,19 @@ export function useLogStream(region: string, logGroup: string | null): LogStream
                     setLines(seed.length > MAX_LINES ? seed.slice(seed.length - MAX_LINES) : seed);
                     cursor = seed[seed.length - 1]!.timestamp.getTime() + 1;
 
-}
+                }
                 setStarted(true);
 
-} catch (err) {
+            } catch (err) {
 
                 if (!cancelled) {
 
                     setError(err instanceof Error ? err.message : String(err));
                     setStarted(true);
 
-}
+                }
 
-}
+            }
 
             try {
 
@@ -116,19 +116,19 @@ export function useLogStream(region: string, logGroup: string | null): LogStream
 
                     bufferRef.current.push(line);
 
-}
+                }
 
-} catch (err) {
+            } catch (err) {
 
                 if (!cancelled) setError(err instanceof Error ? err.message : String(err));
 
-} finally {
+            } finally {
 
                 if (!cancelled) setStarted(true);
 
-}
+            }
 
-})();
+        })();
 
         return () => {
 
@@ -138,9 +138,9 @@ export function useLogStream(region: string, logGroup: string | null): LogStream
             flushTimer.current = null;
             bufferRef.current = [];
 
-};
+        };
 
-}, [region, logGroup]);
+    }, [region, logGroup]);
 
     return {lines, started, error};
 

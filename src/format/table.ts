@@ -64,12 +64,12 @@ export function table<T>(rows: T[], cols: Column<T>[], opts: TableOptions = {}):
 
             if (len > w) w = len;
 
-}
+        }
         if (col.minWidth && w < col.minWidth) w = col.minWidth;
         if (col.maxWidth && w > col.maxWidth) w = col.maxWidth;
         return w;
 
-});
+    });
 
     const lines: string[] = [];
 
@@ -84,11 +84,11 @@ export function table<T>(rows: T[], cols: Column<T>[], opts: TableOptions = {}):
             if (i === lastIdx && (col.align ?? 'left') === 'left') return c.muted(text);
             return c.muted(padPlain(text, w, col.align ?? 'left'));
 
-});
+        });
 
         lines.push(indent + headers.join(gap));
 
-}
+    }
 
     const last = cols.length - 1;
 
@@ -106,11 +106,11 @@ export function table<T>(rows: T[], cols: Column<T>[], opts: TableOptions = {}):
             if (i === last && (col.align ?? 'left') === 'left') return colored;
             return padColored(colored, plain.length, w, col.align ?? 'left');
 
-});
+        });
 
         lines.push(indent + cells.join(gap));
 
-}
+    }
 
     return lines;
 

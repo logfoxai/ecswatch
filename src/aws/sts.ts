@@ -25,7 +25,7 @@ export async function getAccountId(region: string): Promise<string> {
 
         throw new Error('Could not resolve AWS account id from STS GetCallerIdentity.');
 
-}
+    }
     cachedAccountId = out.Account;
     return cachedAccountId;
 

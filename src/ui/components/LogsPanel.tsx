@@ -74,12 +74,12 @@ function severityColor(s: LogLine['severity']): string {
 
     switch (s) {
 
-        case 'error': return colors.error;
-        case 'warn': return colors.warning;
-        case 'debug': return colors.dim;
-        default: return colors.fg;
+    case 'error': return colors.error;
+    case 'warn': return colors.warning;
+    case 'debug': return colors.dim;
+    default: return colors.fg;
 
-}
+    }
 
 }
 

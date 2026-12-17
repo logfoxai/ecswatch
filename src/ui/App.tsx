@@ -90,22 +90,22 @@ export function App({ctx}: AppProps): React.ReactElement {
 
             setLogScroll((s) => clampScroll(s + delta, logs.lines.length, bottomRows));
 
-}
+        }
 
-}, [logs.lines.length, logScroll, bottomRows]);
+    }, [logs.lines.length, logScroll, bottomRows]);
 
     useInput((input, key) => {
 
         if (key.ctrl && input === 'c') {
 
- exit(); return;
+            exit(); return;
 
-}
+        }
         if (input === 'q') {
 
- exit(); return;
+            exit(); return;
 
-}
+        }
 
         // Log scrolling — only when the logs panel is focused, so the arrow keys
         // are free for other uses elsewhere later.
@@ -115,102 +115,102 @@ export function App({ctx}: AppProps): React.ReactElement {
 
             if (key.upArrow) {
 
- setLogScroll((s) => clampScroll(s + 1, logs.lines.length, bottomRows)); return;
+                setLogScroll((s) => clampScroll(s + 1, logs.lines.length, bottomRows)); return;
 
-}
+            }
             if (key.downArrow) {
 
- setLogScroll((s) => Math.max(0, s - 1)); return;
+                setLogScroll((s) => Math.max(0, s - 1)); return;
 
-}
+            }
             if (key.pageUp) {
 
- setLogScroll((s) => clampScroll(s + bottomRows, logs.lines.length, bottomRows)); return;
+                setLogScroll((s) => clampScroll(s + bottomRows, logs.lines.length, bottomRows)); return;
 
-}
+            }
             if (key.pageDown) {
 
- setLogScroll((s) => Math.max(0, s - bottomRows)); return;
+                setLogScroll((s) => Math.max(0, s - bottomRows)); return;
 
-}
+            }
             if (key.escape) {
 
- setLogScroll(0); return;
+                setLogScroll(0); return;
 
-} // jump back to live tail
+            } // jump back to live tail
             if (input === 'g') {
 
- setLogScroll(max); return;
+                setLogScroll(max); return;
 
-} // oldest buffered
+            } // oldest buffered
             if (input === 'G') {
 
- setLogScroll(0); return;
+                setLogScroll(0); return;
 
-} // newest / live
+            } // newest / live
 
-}
+        }
 
         if (input === 'r') {
 
- void state.refresh(); return;
+            void state.refresh(); return;
 
-}
+        }
         if (input === '?') {
 
- setShowHelp((v) => !v); return;
+            setShowHelp((v) => !v); return;
 
-}
+        }
         if (input === 'm') {
 
- setShowMenu((v) => !v); return;
+            setShowMenu((v) => !v); return;
 
-}
+        }
         if (input === 'p') {
 
- setLogsPaused((v) => !v); return;
+            setLogsPaused((v) => !v); return;
 
-}
+        }
         if (input === 'a') {
 
             // Manually trigger an analysis with the current log buffer.
             void state.refreshRootCause(logs.lines);
             return;
 
-}
+        }
         // Focus keys, numbered left→right, top→bottom across the layout.
         if (input === '1') {
 
- setFocus('diagnostics'); return;
+            setFocus('diagnostics'); return;
 
-}
+        }
         if (input === '2') {
 
- setFocus('health'); return;
+            setFocus('health'); return;
 
-}
+        }
         if (input === '3') {
 
- setFocus('tasks'); return;
+            setFocus('tasks'); return;
 
-}
+        }
         if (input === '4') {
 
- setFocus('deployments'); return;
+            setFocus('deployments'); return;
 
-}
+        }
         if (input === '5') {
 
- setFocus('events'); return;
+            setFocus('events'); return;
 
-}
+        }
         if (input === '6') {
 
- setFocus('logs'); return;
+            setFocus('logs'); return;
 
-}
+        }
 
-});
+    });
 
     // Auto-run analysis once on the first FAILED rollout we see. We do this
     // without prompting because the operator is almost certainly here for
@@ -225,7 +225,7 @@ export function App({ctx}: AppProps): React.ReactElement {
         void state.refreshRootCause(logs.lines);
         // We intentionally depend only on failedRolloutId so it triggers once.
 
-}, [failedRolloutId]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [failedRolloutId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const llmReady = useMemo(() => llmConfigured(), []);
 

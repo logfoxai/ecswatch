@@ -32,12 +32,12 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
 
         svc = await describeService(ctx.region, ctx.cluster, ctx.service);
 
-} catch (err) {
+    } catch (err) {
 
         console.error(c.error(err instanceof Error ? err.message : String(err)));
         return 1;
 
-}
+    }
 
     const [running, stopped, tgHealth, taskDef] = await Promise.all([
         safe(() => listTasksDetailed(ctx.region, ctx.cluster, ctx.service, {desiredStatus: 'RUNNING'}, svc.primaryTaskDefinitionArn), [] as TaskSnapshot[]),
@@ -59,7 +59,7 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
             [] as LogLine[],
         );
 
-}
+    }
 
     printHeader(svc);
     section('DEPLOYMENTS');
@@ -71,7 +71,7 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
         section('TARGETS');
         printTargetHealth(tgHealth);
 
-}
+    }
     section('EVENTS', `${svc.events.length} most recent`);
     printEvents(svc.events.slice(0, 10));
     if (logs.length > 0) {
@@ -79,7 +79,7 @@ export async function runSnapshot(ctx: CliContext, opts: SnapshotOptions = {}): 
         section('LOGS', logGroup ?? undefined);
         printLogs(logs);
 
-}
+    }
 
     const diagnostics = analyze({service: svc, stoppedTasks: stopped, runningTasks: running, targetHealth: tgHealth});
 
@@ -112,11 +112,11 @@ function section(label: string, subtitle?: string): void {
 
         console.log(`${head}  ${c.dim(subtitle)}`);
 
-} else {
+    } else {
 
         console.log(head);
 
-}
+    }
 
 }
 
@@ -146,7 +146,7 @@ function printHeader(svc: ServiceSnapshot): void {
 
         meta.push(kv('targets', c.fg(svc.targetGroupArns.map((a) => a.split('/').slice(-2, -1)[0] ?? a).join(', '))));
 
-}
+    }
     if (meta.length > 0) console.log(meta.join(sep));
 
 }
@@ -168,7 +168,7 @@ function printDeployments(deps: DeploymentSnapshot[]): void {
         console.log(c.dim('  (no deployments)'));
         return;
 
-}
+    }
 
     const cols: Column<DeploymentSnapshot>[] = [
         {
@@ -203,7 +203,7 @@ function printDeployments(deps: DeploymentSnapshot[]): void {
         if (d.rolloutState === 'COMPLETED' && /completed\.?$/i.test(d.rolloutStateReason)) continue;
         console.log(`  ${c.dim(`${d.status.toLowerCase()} →`)} ${c.muted(d.rolloutStateReason)}`);
 
-}
+    }
 
 }
 
@@ -214,7 +214,7 @@ function printTasks(running: TaskSnapshot[], stopped: TaskSnapshot[]): void {
         console.log(c.dim('  (no tasks)'));
         return;
 
-}
+    }
 
     if (running.length > 0) {
 
@@ -236,7 +236,7 @@ function printTasks(running: TaskSnapshot[], stopped: TaskSnapshot[]): void {
 
         for (const line of table(running, cols)) console.log(line);
 
-}
+    }
 
     if (stopped.length > 0) {
 
@@ -267,9 +267,9 @@ function printTasks(running: TaskSnapshot[], stopped: TaskSnapshot[]): void {
             if (!t.stoppedReason) continue;
             console.log(`  ${c.dim(`${t.shortId} →`)} ${c.muted(trunc(t.stoppedReason, termWidth() - t.shortId.length - 6))}`);
 
-}
+        }
 
-}
+    }
 
 }
 
@@ -282,7 +282,7 @@ function printTargetHealth(groups: TargetHealthSnapshot[]): void {
         for (const t of g.targets) counts[t.state] = (counts[t.state] ?? 0) + 1;
         return {group: g, counts};
 
-});
+    });
     const cols: Column<typeof rows[number]>[] = [
         {header: 'group', text: (r) => r.group.targetGroupName, color: (_, t) => c.fg(t)},
         {header: 'total', text: (r) => String(r.group.targets.length), color: (_, t) => c.fg(t), align: 'right'},
@@ -305,9 +305,9 @@ function printTargetHealth(groups: TargetHealthSnapshot[]): void {
 
             console.log(`  ${c.dim(`${g.targetGroupName} →`)} ${c.fg(id)}  ${c.error(t.state)}${reason ? `  ${c.muted(trunc(reason, 100))}` : ''}`);
 
-}
+        }
 
-}
+    }
 
 }
 
@@ -318,7 +318,7 @@ function printEvents(events: ServiceEventSnapshot[]): void {
         console.log(c.dim('  (no events)'));
         return;
 
-}
+    }
     // Cap message column to the remaining width so long ARNs don't wrap.
     const reserved = 2 /* indent*/ + 8 /* time*/ + 2;
     const msgCap = Math.max(40, termWidth() - reserved - 1);
@@ -363,7 +363,7 @@ function printDiagnostics(diagnostics: Diagnostic[]): void {
         console.log(`  ${c.success('●')} ${c.fg('No issues detected.')}`);
         return;
 
-}
+    }
     for (const d of diagnostics) {
 
         const dot = d.severity === 'error' ? c.error('●') : d.severity === 'warn' ? c.warning('●') : c.info('●');
@@ -374,7 +374,7 @@ function printDiagnostics(diagnostics: Diagnostic[]): void {
         console.log(`    ${c.muted(trunc(d.detail, termWidth() - 6))}`);
         if (d.suggestion) console.log(`    ${c.info(`→ ${trunc(d.suggestion, termWidth() - 8)}`)}`);
 
-}
+    }
 
 }
 
@@ -387,14 +387,14 @@ function printRootCause(a: RootCauseAnalysis): void {
         console.log(`  ${c.warning('causes')}`);
         for (const cause of a.likelyCauses) console.log(`    ${c.dim('·')} ${c.fg(cause)}`);
 
-}
+    }
     if (a.suggestedFixes.length > 0) {
 
         console.log('');
         console.log(`  ${c.success('fixes')}`);
         for (const fix of a.suggestedFixes) console.log(`    ${c.dim('·')} ${c.fg(fix)}`);
 
-}
+    }
 
 }
 
@@ -407,12 +407,12 @@ function colorRolloutText(state: string, label: string): string {
 
     switch (state) {
 
-        case 'COMPLETED': return c.success(label);
-        case 'IN_PROGRESS': return c.rolling(label);
-        case 'FAILED': return c.error(label);
-        default: return c.muted(label);
+    case 'COMPLETED': return c.success(label);
+    case 'IN_PROGRESS': return c.rolling(label);
+    case 'FAILED': return c.error(label);
+    default: return c.muted(label);
 
-}
+    }
 
 }
 
@@ -420,16 +420,16 @@ function colorTaskStateText(state: string, label: string): string {
 
     switch (state) {
 
-        case 'RUNNING': return c.success(label);
-        case 'PENDING':
-        case 'PROVISIONING':
-        case 'ACTIVATING': return c.pending(label);
-        case 'STOPPED':
-        case 'DEPROVISIONING':
-        case 'DEACTIVATING': return c.warning(label);
-        default: return c.muted(label);
+    case 'RUNNING': return c.success(label);
+    case 'PENDING':
+    case 'PROVISIONING':
+    case 'ACTIVATING': return c.pending(label);
+    case 'STOPPED':
+    case 'DEPROVISIONING':
+    case 'DEACTIVATING': return c.warning(label);
+    default: return c.muted(label);
 
-}
+    }
 
 }
 
@@ -437,12 +437,12 @@ function colorHealthText(health: string, label: string): string {
 
     switch (health) {
 
-        case 'HEALTHY': return c.success(label);
-        case 'UNHEALTHY': return c.error(label);
-        case 'UNKNOWN': return c.dim(label);
-        default: return c.muted(label);
+    case 'HEALTHY': return c.success(label);
+    case 'UNHEALTHY': return c.error(label);
+    case 'UNKNOWN': return c.dim(label);
+    default: return c.muted(label);
 
-}
+    }
 
 }
 
@@ -450,13 +450,13 @@ function colorEventByText(severity: ServiceEventSnapshot['severity'], label: str
 
     switch (severity) {
 
-        case 'error': return c.error(label);
-        case 'warn': return c.warning(label);
-        case 'success': return c.success(label);
-        case 'info':
-        default: return c.info(label);
+    case 'error': return c.error(label);
+    case 'warn': return c.warning(label);
+    case 'success': return c.success(label);
+    case 'info':
+    default: return c.info(label);
 
-}
+    }
 
 }
 
@@ -487,7 +487,7 @@ function heuristicOnly(svc: ServiceSnapshot, diagnostics: Diagnostic[]): RootCau
             elapsedMs: 0,
         };
 
-}
+    }
     return {
         source: 'heuristic',
         summary: errors[0]?.title ?? warns[0]?.title ?? 'Service degraded.',
@@ -507,10 +507,10 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
         return await fn();
 
-} catch {
+    } catch {
 
         return fallback;
 
-}
+    }
 
 }

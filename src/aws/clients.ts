@@ -26,7 +26,7 @@ export function ecs(region: string): ECSClient {
         c = new ECSClient({region, maxAttempts: 3});
         ecsClients.set(region, c);
 
-}
+    }
     return c;
 
 }
@@ -40,7 +40,7 @@ export function logs(region: string): CloudWatchLogsClient {
         c = new CloudWatchLogsClient({region, maxAttempts: 3});
         logsClients.set(region, c);
 
-}
+    }
     return c;
 
 }
@@ -54,7 +54,7 @@ export function elb(region: string): ElasticLoadBalancingV2Client {
         c = new ElasticLoadBalancingV2Client({region, maxAttempts: 3});
         elbClients.set(region, c);
 
-}
+    }
     return c;
 
 }
@@ -68,7 +68,7 @@ export function sts(region: string): STSClient {
         c = new STSClient({region, maxAttempts: 3});
         stsClients.set(region, c);
 
-}
+    }
     return c;
 
 }

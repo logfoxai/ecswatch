@@ -105,19 +105,19 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
 
             setDiagnostics(diag);
 
-} catch (err) {
+        } catch (err) {
 
             if (!mounted.current) return;
             setError(err instanceof Error ? err.message : String(err));
 
-} finally {
+        } finally {
 
             inFlight.current = false;
             if (mounted.current) setLoading(false);
 
-}
+        }
 
-}, [ctx.region, ctx.cluster, ctx.service, logGroup]);
+    }, [ctx.region, ctx.cluster, ctx.service, logGroup]);
 
     const refreshRootCause = useCallback(async (recentLogs: LogLine[]) => {
 
@@ -135,13 +135,13 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
 
             if (mounted.current) setRootCauseAnalysis(analysis);
 
-} finally {
+        } finally {
 
             if (mounted.current) setRootCauseLoading(false);
 
-}
+        }
 
-}, [service, diagnostics, stoppedTasks, targetHealth]);
+    }, [service, diagnostics, stoppedTasks, targetHealth]);
 
     useEffect(() => {
 
@@ -149,18 +149,18 @@ export function useServiceState(ctx: CliContext, opts: Options = {}): ServiceSta
         void refresh();
         const id = setInterval(() => {
 
- void refresh();
+            void refresh();
 
-}, intervalMs);
+        }, intervalMs);
 
         return () => {
 
             mounted.current = false;
             clearInterval(id);
 
-};
+        };
 
-}, [refresh, intervalMs]);
+    }, [refresh, intervalMs]);
 
     return useMemo<ServiceState>(() => ({
         loading,
@@ -198,10 +198,10 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
         return await fn();
 
-} catch {
+    } catch {
 
         return fallback;
 
-}
+    }
 
 }
