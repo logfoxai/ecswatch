@@ -77,23 +77,25 @@ interface PanelProps {
 }
 
 /** Standard panel chrome: bordered Box with a colored title pill. */
+function panelAccent(kind: PanelProps['accentKind']): string {
+
+    switch (kind) {
+
+    case 'success': return colors.success;
+    case 'warning': return colors.warning;
+    case 'error': return colors.error;
+    case 'primary': return colors.primary;
+    case 'accent':
+    default: return colors.accent;
+
+    }
+
+}
+
 export function Panel(props: PanelProps): React.ReactElement {
 
     const borderColor = props.focused ? colors.primary : colors.border;
-    const accent = (() => {
-
-        switch (props.accentKind) {
-
-        case 'success': return colors.success;
-        case 'warning': return colors.warning;
-        case 'error': return colors.error;
-        case 'primary': return colors.primary;
-        case 'accent':
-        default: return colors.accent;
-
-        }
-
-    })();
+    const accent = panelAccent(props.accentKind);
 
     return (
         <Box

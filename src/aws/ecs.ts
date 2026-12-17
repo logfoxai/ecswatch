@@ -13,13 +13,17 @@ import {
     ListClustersCommand,
     ListServicesCommand,
     ListTasksCommand,
+    type Container,
+    type Deployment,
     type DescribeServicesCommandOutput,
     type Service,
+    type ServiceEvent,
     type Task,
 } from '@aws-sdk/client-ecs';
 
 import {ecs} from './clients.js';
 import type {
+    ContainerSnapshot,
     DeploymentSnapshot,
     DeploymentStatus,
     RolloutState,
@@ -71,36 +75,42 @@ function classifyEvent(message: string): ServiceEventSnapshot['severity'] {
 
 }
 
-function normalizeService(svc: Service, region: string): ServiceSnapshot {
+function normalizeEvent(e: ServiceEvent): ServiceEventSnapshot {
 
-    const primary = (svc.deployments ?? []).find((d) => d.status === 'PRIMARY');
-    const td = truncTd(primary?.taskDefinition ?? svc.taskDefinition);
-    const events: ServiceEventSnapshot[] = (svc.events ?? []).map((e) => ({
+    return {
         id: e.id ?? `${e.createdAt?.toISOString() ?? ''}-${(e.message ?? '').slice(0, 16)}`,
         createdAt: e.createdAt ?? new Date(0),
         message: e.message ?? '',
         severity: classifyEvent(e.message ?? ''),
-    }));
-    const deployments: DeploymentSnapshot[] = (svc.deployments ?? []).map((d) => {
+    };
 
-        const dtd = truncTd(d.taskDefinition);
+}
 
-        return {
-            id: d.id ?? '',
-            status: (d.status ?? 'INACTIVE') as DeploymentStatus,
-            taskDefinition: dtd.family,
-            taskDefinitionArn: dtd.full,
-            desiredCount: d.desiredCount ?? 0,
-            runningCount: d.runningCount ?? 0,
-            pendingCount: d.pendingCount ?? 0,
-            failedTasks: d.failedTasks ?? 0,
-            rolloutState: asRolloutState(d.rolloutState),
-            rolloutStateReason: d.rolloutStateReason ?? '',
-            createdAt: d.createdAt ?? null,
-            updatedAt: d.updatedAt ?? null,
-        };
+function normalizeDeployment(d: Deployment): DeploymentSnapshot {
 
-    });
+    const dtd = truncTd(d.taskDefinition);
+
+    return {
+        id: d.id ?? '',
+        status: (d.status ?? 'INACTIVE') as DeploymentStatus,
+        taskDefinition: dtd.family,
+        taskDefinitionArn: dtd.full,
+        desiredCount: d.desiredCount ?? 0,
+        runningCount: d.runningCount ?? 0,
+        pendingCount: d.pendingCount ?? 0,
+        failedTasks: d.failedTasks ?? 0,
+        rolloutState: asRolloutState(d.rolloutState),
+        rolloutStateReason: d.rolloutStateReason ?? '',
+        createdAt: d.createdAt ?? null,
+        updatedAt: d.updatedAt ?? null,
+    };
+
+}
+
+function normalizeService(svc: Service, region: string): ServiceSnapshot {
+
+    const primary = (svc.deployments ?? []).find((d) => d.status === 'PRIMARY');
+    const td = truncTd(primary?.taskDefinition ?? svc.taskDefinition);
 
     return {
         serviceName: svc.serviceName ?? '?',
@@ -117,8 +127,8 @@ function normalizeService(svc: Service, region: string): ServiceSnapshot {
         platformVersion: svc.platformVersion ?? null,
         capacityProviderStrategy:
             (svc.capacityProviderStrategy ?? []).map((s) => `${s.capacityProvider ?? '?'}:${s.weight ?? 0}`),
-        deployments,
-        events,
+        deployments: (svc.deployments ?? []).map((d) => normalizeDeployment(d)),
+        events: (svc.events ?? []).map((e) => normalizeEvent(e)),
         targetGroupArns: (svc.loadBalancers ?? [])
             .map((lb) => lb.targetGroupArn)
             .filter((a): a is string => Boolean(a)),
@@ -210,16 +220,22 @@ function normalizeTask(t: Task, primaryTdArn?: string): TaskSnapshot {
         stopCode: t.stopCode ?? null,
         availabilityZone: t.availabilityZone ?? null,
         connectivity: t.connectivity ?? null,
-        containers: (t.containers ?? []).map((c) => ({
-            name: c.name ?? '',
-            image: c.image ?? '',
-            lastStatus: c.lastStatus ?? '',
-            healthStatus: c.healthStatus ?? null,
-            exitCode: c.exitCode ?? null,
-            reason: c.reason ?? null,
-            runtimeId: c.runtimeId ?? null,
-        })),
+        containers: (t.containers ?? []).map((c) => normalizeContainer(c)),
         onPrimaryDeployment: primaryTdArn !== undefined && tdArn === primaryTdArn,
+    };
+
+}
+
+function normalizeContainer(c: Container): ContainerSnapshot {
+
+    return {
+        name: c.name ?? '',
+        image: c.image ?? '',
+        lastStatus: c.lastStatus ?? '',
+        healthStatus: c.healthStatus ?? null,
+        exitCode: c.exitCode ?? null,
+        reason: c.reason ?? null,
+        runtimeId: c.runtimeId ?? null,
     };
 
 }
@@ -235,7 +251,7 @@ export async function getRecentStoppedTasks(
 
 }
 
-export async function describeTaskDef(region: string, arn: string): Promise<{
+export interface TaskDefSummary {
     family: string;
     revision: number;
     cpu: string;
@@ -243,7 +259,9 @@ export async function describeTaskDef(region: string, arn: string): Promise<{
     runtimePlatform: string;
     containers: {name: string; image: string; environment: {name: string; value: string}[]}[];
     logGroup: string | null;
-}> {
+}
+
+export async function describeTaskDef(region: string, arn: string): Promise<TaskDefSummary> {
 
     const out = await ecs(region).send(new DescribeTaskDefinitionCommand({taskDefinition: arn}));
     const td = out.taskDefinition;

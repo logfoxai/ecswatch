@@ -11,6 +11,7 @@
 
 import {
     FilterLogEventsCommand,
+    type FilteredLogEvent,
     type FilterLogEventsCommandOutput,
 } from '@aws-sdk/client-cloudwatch-logs';
 
@@ -25,6 +26,19 @@ function classify(message: string): LogLine['severity'] {
     if (m.includes('warn') || m.includes('warning')) return 'warn';
     if (m.includes('debug') || m.includes('trace')) return 'debug';
     return 'info';
+
+}
+
+function toLogLine(ev: FilteredLogEvent): LogLine {
+
+    const message = (ev.message ?? '').trimEnd();
+
+    return {
+        timestamp: new Date(ev.timestamp ?? Date.now()),
+        message,
+        stream: ev.logStreamName ?? '',
+        severity: classify(message),
+    };
 
 }
 
@@ -61,14 +75,7 @@ export async function tail(
 
         for (const ev of out.events ?? []) {
 
-            const message = (ev.message ?? '').trimEnd();
-
-            lines.push({
-                timestamp: new Date(ev.timestamp ?? Date.now()),
-                message,
-                stream: ev.logStreamName ?? '',
-                severity: classify(message),
-            });
+            lines.push(toLogLine(ev));
             collected++;
             if (collected >= limit) break;
 
@@ -104,18 +111,7 @@ async function fetchWindow(
             ...(streamPrefix ? {logStreamNamePrefix: streamPrefix} : {}),
         }));
 
-        for (const ev of out.events ?? []) {
-
-            const message = (ev.message ?? '').trimEnd();
-
-            lines.push({
-                timestamp: new Date(ev.timestamp ?? Date.now()),
-                message,
-                stream: ev.logStreamName ?? '',
-                severity: classify(message),
-            });
-
-        }
+        for (const ev of out.events ?? []) lines.push(toLogLine(ev));
         nextToken = out.nextToken;
 
     } while (nextToken);
@@ -282,35 +278,12 @@ export async function* follow(
                 ...(opts.streamPrefix ? {logStreamNamePrefix: opts.streamPrefix} : {}),
             }));
 
-            const fresh: LogLine[] = [];
+            const taken = takeFresh(out.events ?? [], seen, cursor);
 
-            for (const ev of out.events ?? []) {
-
-                const key = ev.eventId ?? `${ev.timestamp}-${ev.message?.slice(0, 32) ?? ''}`;
-
-                if (seen.has(key)) continue;
-                seen.add(key);
-                const message = (ev.message ?? '').trimEnd();
-
-                fresh.push({
-                    timestamp: new Date(ev.timestamp ?? Date.now()),
-                    message,
-                    stream: ev.logStreamName ?? '',
-                    severity: classify(message),
-                });
-                if (ev.timestamp && ev.timestamp >= cursor) {
-
-                    cursor = ev.timestamp; // advance cursor past newest event
-
-                }
-
-            }
-
+            cursor = taken.cursor;
             // Trim the seen-set so it doesn't grow unbounded over hours of streaming.
             trimSeenSet(seen);
-
-            fresh.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-            for (const line of fresh) yield line;
+            for (const line of taken.fresh) yield line;
 
         } catch {
             // Swallow transient errors (throttling, expired creds mid-refresh).
@@ -323,6 +296,36 @@ export async function* follow(
         await new Promise<void>((resolve) => setTimeout(resolve, interval));
 
     }
+
+}
+
+/** Events not seen yet, oldest first, and the cursor advanced to the newest event's timestamp. */
+function takeFresh(
+    events: FilteredLogEvent[],
+    seen: Set<string>,
+    cursor: number,
+): {fresh: LogLine[]; cursor: number} {
+
+    const fresh: LogLine[] = [];
+    let next = cursor;
+
+    for (const ev of events) {
+
+        const key = ev.eventId ?? `${ev.timestamp}-${ev.message?.slice(0, 32) ?? ''}`;
+
+        if (seen.has(key)) continue;
+        seen.add(key);
+        fresh.push(toLogLine(ev));
+        if (ev.timestamp && ev.timestamp >= next) {
+
+            next = ev.timestamp; // advance cursor past newest event
+
+        }
+
+    }
+
+    fresh.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+    return {fresh, cursor: next};
 
 }
 

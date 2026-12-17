@@ -20,7 +20,15 @@ import {rootCause} from '../analyze/rootCause.js';
 import * as gh from '../ghAnnotations.js';
 import {evaluateRollout} from './rollout.js';
 import {c, colorEventMessage, colorRolloutState, pill} from '../theme.js';
-import type {CliContext, LogLine, ServiceSnapshot} from '../types.js';
+import type {
+    CliContext,
+    DeploymentSnapshot,
+    Diagnostic,
+    LogLine,
+    RootCauseAnalysis,
+    ServiceSnapshot,
+    TaskSnapshot,
+} from '../types.js';
 
 const POLL_MS = 5_000;
 const TAG = c.accent('[ECS]');
@@ -32,25 +40,27 @@ export interface CiOptions {
     expectedTaskDefinitionArn?: string;
 }
 
+/** Rollout progress seen so far while watching. */
+interface CiWatch {
+    startedAt: number;
+    seenEventIds: Set<string>;
+    lastRunning: number;
+    lastPending: number;
+    lastRollout: string;
+    sawInProgress: boolean;
+    // The task-def we expect to land on. Prefer an explicit expectation; else
+    // capture the new revision the moment we first see it deploying. Used to
+    // catch circuit-breaker rollbacks that settle COMPLETED on the old task-def.
+    targetTaskDefArn: string | undefined;
+}
+
 export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
 
     console.log(`${c.primary('==>')} Watching ${c.fg(ctx.service)} on ${c.fg(ctx.cluster)} (${c.muted(ctx.region)})`);
 
-    let svc: ServiceSnapshot;
+    const svc = await describeOrReport(ctx);
 
-    try {
-
-        svc = await describeService(ctx.region, ctx.cluster, ctx.service);
-
-    } catch (err) {
-
-        const msg = err instanceof Error ? err.message : String(err);
-
-        gh.error(msg, {title: 'ecswatch: service lookup failed'});
-        console.error(c.error(msg));
-        return 1;
-
-    }
+    if (!svc) return 1;
 
     if (opts.once) {
 
@@ -59,16 +69,7 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
 
     }
 
-    const startedAt = Date.now();
-    const seenEventIds = new Set<string>(svc.events.map((e) => e.id));
-    let lastRunning = -1;
-    let lastPending = -1;
-    let lastRollout = '__unset__';
-    let sawInProgress = false;
-    // The task-def we expect to land on. Prefer an explicit expectation; else
-    // capture the new revision the moment we first see it deploying. Used to
-    // catch circuit-breaker rollbacks that settle COMPLETED on the old task-def.
-    let targetTaskDefArn: string | undefined = opts.expectedTaskDefinitionArn;
+    const watch = startWatch(svc, opts.expectedTaskDefinitionArn);
     const onSigint = (): void => {
 
         process.exit(130);
@@ -81,79 +82,145 @@ export async function runCi(ctx: CliContext, opts: CiOptions): Promise<number> {
 
     while (true) {
 
-        try {
+        const exitCode = await pollCi(ctx, watch);
 
-            svc = await describeService(ctx.region, ctx.cluster, ctx.service);
+        if (exitCode !== null) {
 
-        } catch (err) {
-
-            const msg = err instanceof Error ? err.message : String(err);
-
-            console.error(`${TAG} ${c.warning(`describe-services failed: ${msg}`)}`);
-            await sleep(POLL_MS);
-            continue;
-
-        }
-
-        // Print new events (chronological).
-        const fresh = svc.events
-            .filter((e) => !seenEventIds.has(e.id) && e.createdAt.getTime() >= startedAt - 60_000)
-            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-
-        for (const e of fresh) {
-
-            seenEventIds.add(e.id);
-            console.log(`  ${TAG} ${colorEventMessage(e.message)}`);
-
-        }
-
-        const primary = primaryDeployment(svc);
-
-        if (primary) {
-
-            const running = primary.runningCount;
-            const pending = primary.pendingCount;
-            const rollout = primary.rolloutState;
-
-            if (running !== lastRunning || pending !== lastPending || rollout !== lastRollout) {
-
-                printProgress(primary.desiredCount, running, pending, rollout);
-                lastRunning = running;
-                lastPending = pending;
-                lastRollout = rollout;
-
-            }
-            if (rollout === 'IN_PROGRESS') {
-
-                sawInProgress = true;
-                if (!targetTaskDefArn) targetTaskDefArn = primary.taskDefinitionArn;
-
-            }
-
-            const outcome = evaluateRollout(svc, {sawInProgress, targetTaskDefinitionArn: targetTaskDefArn});
-
-            if (outcome.kind === 'success') {
-
-                console.log('');
-                printSnapshot(svc);
-                gh.notice(`Rollout complete: ${svc.serviceName} on ${outcome.taskDefinition}`, {title: 'ecswatch: rollout complete'});
-                process.removeListener('SIGINT', onSigint);
-                return 0;
-
-            }
-            if (outcome.kind === 'failed') {
-
-                console.log('');
-                console.error(c.error(`Rollout failed: ${outcome.reason}`));
-                await emitFailureReport(ctx, svc);
-                process.removeListener('SIGINT', onSigint);
-                return 1;
-
-            }
+            process.removeListener('SIGINT', onSigint);
+            return exitCode;
 
         }
 
         await sleep(POLL_MS);
+
+    }
+
+}
+
+function startWatch(svc: ServiceSnapshot, expectedTaskDefinitionArn: string | undefined): CiWatch {
+
+    return {
+        startedAt: Date.now(),
+        seenEventIds: new Set<string>(svc.events.map((e) => e.id)),
+        lastRunning: -1,
+        lastPending: -1,
+        lastRollout: '__unset__',
+        sawInProgress: false,
+        targetTaskDefArn: expectedTaskDefinitionArn,
+    };
+
+}
+
+/** The service, or null after reporting that it could not be described. */
+async function describeOrReport(ctx: CliContext): Promise<ServiceSnapshot | null> {
+
+    try {
+
+        return await describeService(ctx.region, ctx.cluster, ctx.service);
+
+    } catch (err) {
+
+        const msg = err instanceof Error ? err.message : String(err);
+
+        gh.error(msg, {title: 'ecswatch: service lookup failed'});
+        console.error(c.error(msg));
+        return null;
+
+    }
+
+}
+
+/** One poll of the watch loop. Returns the exit code once the rollout settles, null to keep polling. */
+async function pollCi(ctx: CliContext, watch: CiWatch): Promise<number | null> {
+
+    const svc = await describeOrWarn(ctx);
+
+    if (!svc) return null;
+    printFreshEvents(svc, watch);
+
+    const primary = primaryDeployment(svc);
+
+    if (!primary) return null;
+    trackProgress(primary, watch);
+
+    const outcome = evaluateRollout(svc, {
+        sawInProgress: watch.sawInProgress,
+        targetTaskDefinitionArn: watch.targetTaskDefArn,
+    });
+
+    if (outcome.kind === 'success') {
+
+        console.log('');
+        printSnapshot(svc);
+        gh.notice(`Rollout complete: ${svc.serviceName} on ${outcome.taskDefinition}`, {title: 'ecswatch: rollout complete'});
+        return 0;
+
+    }
+    if (outcome.kind === 'failed') {
+
+        console.log('');
+        console.error(c.error(`Rollout failed: ${outcome.reason}`));
+        await emitFailureReport(ctx, svc);
+        return 1;
+
+    }
+
+    return null;
+
+}
+
+/** The service, or null after warning that this poll could not describe it. */
+async function describeOrWarn(ctx: CliContext): Promise<ServiceSnapshot | null> {
+
+    try {
+
+        return await describeService(ctx.region, ctx.cluster, ctx.service);
+
+    } catch (err) {
+
+        const msg = err instanceof Error ? err.message : String(err);
+
+        console.error(`${TAG} ${c.warning(`describe-services failed: ${msg}`)}`);
+        return null;
+
+    }
+
+}
+
+/** Print new events (chronological). */
+function printFreshEvents(svc: ServiceSnapshot, watch: CiWatch): void {
+
+    const fresh = svc.events
+        .filter((e) => !watch.seenEventIds.has(e.id) && e.createdAt.getTime() >= watch.startedAt - 60_000)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+    for (const e of fresh) {
+
+        watch.seenEventIds.add(e.id);
+        console.log(`  ${TAG} ${colorEventMessage(e.message)}`);
+
+    }
+
+}
+
+function trackProgress(primary: DeploymentSnapshot, watch: CiWatch): void {
+
+    const running = primary.runningCount;
+    const pending = primary.pendingCount;
+    const rollout = primary.rolloutState;
+
+    if (running !== watch.lastRunning || pending !== watch.lastPending || rollout !== watch.lastRollout) {
+
+        printProgress(primary.desiredCount, running, pending, rollout);
+        watch.lastRunning = running;
+        watch.lastPending = pending;
+        watch.lastRollout = rollout;
+
+    }
+    if (rollout === 'IN_PROGRESS') {
+
+        watch.sawInProgress = true;
+        if (!watch.targetTaskDefArn) watch.targetTaskDefArn = primary.taskDefinitionArn;
 
     }
 
@@ -227,92 +294,10 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
 
     printSnapshot(svc);
 
-    await gh.withGroup('ecswatch: stopped tasks', async () => {
+    await gh.withGroup('ecswatch: stopped tasks', () => printStoppedTasks(ctx, svc));
 
-        try {
-
-            const stopped = await getRecentStoppedTasks(
-                ctx.region, ctx.cluster, ctx.service, svc.primaryTaskDefinitionArn,
-            );
-
-            if (stopped.length === 0) {
-
-                console.log(c.muted('  (no recently stopped tasks)'));
-                return;
-
-            }
-            for (const t of stopped.slice(0, 8)) {
-
-                console.log(`  ${c.warning('●')} ${c.fg(t.shortId)} ${c.muted(`(${t.taskDefinition})`)}`);
-                console.log(`    ${c.muted('stopCode:')}   ${c.error(t.stopCode ?? '?')}`);
-                console.log(`    ${c.muted('reason:')}     ${t.stoppedReason ?? c.dim('—')}`);
-                for (const cont of t.containers) {
-
-                    const exit = cont.exitCode === null ? c.dim('—') : (cont.exitCode === 0 ? c.success('0') : c.error(String(cont.exitCode)));
-
-                    console.log(`    ${c.muted('container:')}  ${c.fg(cont.name)} ${c.muted('exit=')}${exit} ${cont.reason ? c.dim(cont.reason) : ''}`);
-
-                }
-
-            }
-
-        } catch (err) {
-
-            console.log(c.dim(`  (could not list stopped tasks: ${err instanceof Error ? err.message : String(err)})`));
-
-        }
-
-    });
-
-    let logGroup: string | null = ctx.logGroup;
-
-    if (!logGroup) {
-
-        try {
-
-            const td = await describeTaskDef(ctx.region, svc.primaryTaskDefinitionArn);
-
-            logGroup = td.logGroup;
-
-        } catch {
-            // best effort
-        }
-
-    }
-
-    let logs: LogLine[] = [];
-
-    if (logGroup) {
-
-        await gh.withGroup(`ecswatch: log tail (${logGroup})`, async () => {
-
-            try {
-
-                // Pull the newest lines from *every* task stream — not just the
-                // globally-newest N, which a surviving task's healthcheck spam
-                // dominates and which hides the crashed task's traceback during
-                // a rollback.
-                logs = await tailAcrossStreams(ctx.region, logGroup!, {
-                    sinceMs: Date.now() - (15 * 60_000),
-                    perStream: 60,
-                });
-                if (logs.length === 0) {
-
-                    console.log(c.muted('  (no log events in the last 15m)'));
-                    return;
-
-                }
-                printLogsByStream(logs);
-
-            } catch (err) {
-
-                console.log(c.dim(`  (could not tail logs: ${err instanceof Error ? err.message : String(err)})`));
-
-            }
-
-        });
-
-    }
+    const logGroup = await resolveLogGroup(ctx, svc);
+    const logs = logGroup ? await printLogTail(ctx, logGroup) : [];
 
     const stoppedForAnalysis = await safe(
         () => getRecentStoppedTasks(ctx.region, ctx.cluster, ctx.service, svc.primaryTaskDefinitionArn),
@@ -323,56 +308,158 @@ async function emitFailureReport(ctx: CliContext, svc: ServiceSnapshot): Promise
         service: svc, stoppedTasks: stoppedForAnalysis, runningTasks: [], targetHealth: tgHealth,
     });
 
-    await gh.withGroup('ecswatch: diagnostics', async () => {
-
-        if (diagnostics.length === 0) {
-
-            console.log(c.muted('  (no diagnostics matched — see snapshot / events above)'));
-            return;
-
-        }
-        for (const d of diagnostics) {
-
-            const tag = d.severity === 'error' ? c.error('[ERROR]')
-                : d.severity === 'warn' ? c.warning('[WARN]') : c.info('[INFO]');
-
-            console.log(`  ${tag} ${c.fg(d.title)}`);
-            console.log(`    ${c.muted(d.detail)}`);
-            if (d.suggestion) console.log(`    ${c.info(`→ ${d.suggestion}`)}`);
-
-        }
-
-    });
+    await gh.withGroup('ecswatch: diagnostics', async () => printDiagnostics(diagnostics));
 
     await gh.withGroup('ecswatch: root cause analysis', async () => {
 
-        const analysis = await rootCause({
+        printRootCause(await rootCause({
             service: svc,
             diagnostics,
             stoppedTasks: stoppedForAnalysis,
             targetHealth: tgHealth,
             recentLogs: logs,
-        });
-        const badge = analysis.source === 'llm'
-            ? pill(`LLM · ${analysis.model ?? '?'}`, 'primary')
-            : pill('HEURISTIC', 'warning');
+        }));
 
-        console.log(`  ${badge} ${c.muted(`(${analysis.elapsedMs}ms)`)}`);
-        console.log(`  ${c.accent('SUMMARY:')} ${c.fg(analysis.summary)}`);
-        if (analysis.likelyCauses.length > 0) {
+    });
 
-            console.log(`  ${c.accent('CAUSES:')}`);
-            for (const cause of analysis.likelyCauses) console.log(`    ${c.warning('•')} ${c.fg(cause)}`);
+}
+
+async function printStoppedTasks(ctx: CliContext, svc: ServiceSnapshot): Promise<void> {
+
+    try {
+
+        const stopped = await getRecentStoppedTasks(
+            ctx.region, ctx.cluster, ctx.service, svc.primaryTaskDefinitionArn,
+        );
+
+        if (stopped.length === 0) {
+
+            console.log(c.muted('  (no recently stopped tasks)'));
+            return;
 
         }
-        if (analysis.suggestedFixes.length > 0) {
+        for (const t of stopped.slice(0, 8)) printStoppedTask(t);
 
-            console.log(`  ${c.accent('FIXES:')}`);
-            for (const fix of analysis.suggestedFixes) console.log(`    ${c.success('•')} ${c.fg(fix)}`);
+    } catch (err) {
+
+        console.log(c.dim(`  (could not list stopped tasks: ${err instanceof Error ? err.message : String(err)})`));
+
+    }
+
+}
+
+function printStoppedTask(t: TaskSnapshot): void {
+
+    console.log(`  ${c.warning('●')} ${c.fg(t.shortId)} ${c.muted(`(${t.taskDefinition})`)}`);
+    console.log(`    ${c.muted('stopCode:')}   ${c.error(t.stopCode ?? '?')}`);
+    console.log(`    ${c.muted('reason:')}     ${t.stoppedReason ?? c.dim('—')}`);
+    for (const cont of t.containers) {
+
+        const exit = cont.exitCode === null ? c.dim('—') : (cont.exitCode === 0 ? c.success('0') : c.error(String(cont.exitCode)));
+
+        console.log(`    ${c.muted('container:')}  ${c.fg(cont.name)} ${c.muted('exit=')}${exit} ${cont.reason ? c.dim(cont.reason) : ''}`);
+
+    }
+
+}
+
+async function resolveLogGroup(ctx: CliContext, svc: ServiceSnapshot): Promise<string | null> {
+
+    if (ctx.logGroup) return ctx.logGroup;
+
+    try {
+
+        const td = await describeTaskDef(ctx.region, svc.primaryTaskDefinitionArn);
+
+        return td.logGroup;
+
+    } catch {
+
+        // best effort
+        return null;
+
+    }
+
+}
+
+/** Print the recent log tail grouped by stream; returns the lines for analysis. */
+async function printLogTail(ctx: CliContext, logGroup: string): Promise<LogLine[]> {
+
+    let logs: LogLine[] = [];
+
+    await gh.withGroup(`ecswatch: log tail (${logGroup})`, async () => {
+
+        try {
+
+            // Pull the newest lines from *every* task stream — not just the
+            // globally-newest N, which a surviving task's healthcheck spam
+            // dominates and which hides the crashed task's traceback during
+            // a rollback.
+            logs = await tailAcrossStreams(ctx.region, logGroup, {
+                sinceMs: Date.now() - (15 * 60_000),
+                perStream: 60,
+            });
+            if (logs.length === 0) {
+
+                console.log(c.muted('  (no log events in the last 15m)'));
+                return;
+
+            }
+            printLogsByStream(logs);
+
+        } catch (err) {
+
+            console.log(c.dim(`  (could not tail logs: ${err instanceof Error ? err.message : String(err)})`));
 
         }
 
     });
+
+    return logs;
+
+}
+
+function printDiagnostics(diagnostics: Diagnostic[]): void {
+
+    if (diagnostics.length === 0) {
+
+        console.log(c.muted('  (no diagnostics matched — see snapshot / events above)'));
+        return;
+
+    }
+    for (const d of diagnostics) {
+
+        const tag = d.severity === 'error' ? c.error('[ERROR]')
+            : d.severity === 'warn' ? c.warning('[WARN]') : c.info('[INFO]');
+
+        console.log(`  ${tag} ${c.fg(d.title)}`);
+        console.log(`    ${c.muted(d.detail)}`);
+        if (d.suggestion) console.log(`    ${c.info(`→ ${d.suggestion}`)}`);
+
+    }
+
+}
+
+function printRootCause(analysis: RootCauseAnalysis): void {
+
+    const badge = analysis.source === 'llm'
+        ? pill(`LLM · ${analysis.model ?? '?'}`, 'primary')
+        : pill('HEURISTIC', 'warning');
+
+    console.log(`  ${badge} ${c.muted(`(${analysis.elapsedMs}ms)`)}`);
+    console.log(`  ${c.accent('SUMMARY:')} ${c.fg(analysis.summary)}`);
+    if (analysis.likelyCauses.length > 0) {
+
+        console.log(`  ${c.accent('CAUSES:')}`);
+        for (const cause of analysis.likelyCauses) console.log(`    ${c.warning('•')} ${c.fg(cause)}`);
+
+    }
+    if (analysis.suggestedFixes.length > 0) {
+
+        console.log(`  ${c.accent('FIXES:')}`);
+        for (const fix of analysis.suggestedFixes) console.log(`    ${c.success('•')} ${c.fg(fix)}`);
+
+    }
 
 }
 

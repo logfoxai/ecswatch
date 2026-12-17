@@ -44,6 +44,21 @@ function KeyHint({k}: {k: Key}): React.ReactElement {
 
 }
 
+function AllKeyHints(): React.ReactElement {
+
+    return (
+        <>
+            {KEYS.map((k, i) => (
+                <Box key={k.keys}>
+                    <KeyHint k={k} />
+                    {i < KEYS.length - 1 ? <Text color={colors.dim}>{SEP}</Text> : null}
+                </Box>
+            ))}
+        </>
+    );
+
+}
+
 export function Footer({showMenu}: Props): React.ReactElement {
 
     const {stdout} = useStdout();
@@ -60,12 +75,7 @@ export function Footer({showMenu}: Props): React.ReactElement {
         return (
             <Box paddingX={1} width="100%" justifyContent="space-between">
                 <Box>
-                    {KEYS.map((k, i) => (
-                        <Box key={k.keys}>
-                            <KeyHint k={k} />
-                            {i < KEYS.length - 1 ? <Text color={colors.dim}>{SEP}</Text> : null}
-                        </Box>
-                    ))}
+                    <AllKeyHints />
                 </Box>
                 {fitsFullAndAd ? <Text color={colors.dim}>{osc8(AD_URL, AD_TEXT)}</Text> : null}
             </Box>
@@ -78,16 +88,17 @@ export function Footer({showMenu}: Props): React.ReactElement {
 
         return (
             <Box paddingX={1} flexWrap="wrap">
-                {KEYS.map((k, i) => (
-                    <Box key={k.keys}>
-                        <KeyHint k={k} />
-                        {i < KEYS.length - 1 ? <Text color={colors.dim}>{SEP}</Text> : null}
-                    </Box>
-                ))}
+                <AllKeyHints />
             </Box>
         );
 
     }
+
+    return <CompactHint />;
+
+}
+
+function CompactHint(): React.ReactElement {
 
     return (
         <Box paddingX={1}>

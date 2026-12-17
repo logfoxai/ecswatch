@@ -19,22 +19,7 @@ export async function describeTargetHealth(
 
     if (targetGroupArns.length === 0) return [];
 
-    // Look up names in one shot; we want them for display.
-    const groups = await elb(region).send(new DescribeTargetGroupsCommand({
-        TargetGroupArns: targetGroupArns,
-    }));
-    const arnToName = new Map<string, string>();
-
-    for (const tg of groups.TargetGroups ?? []) {
-
-        if (tg.TargetGroupArn && tg.TargetGroupName) {
-
-            arnToName.set(tg.TargetGroupArn, tg.TargetGroupName);
-
-        }
-
-    }
-
+    const arnToName = await targetGroupNames(region, targetGroupArns);
     const snapshots: TargetHealthSnapshot[] = [];
 
     for (const arn of targetGroupArns) {
@@ -57,5 +42,27 @@ export async function describeTargetHealth(
 
     }
     return snapshots;
+
+}
+
+/** Look up names in one shot; we want them for display. */
+async function targetGroupNames(region: string, targetGroupArns: string[]): Promise<Map<string, string>> {
+
+    const groups = await elb(region).send(new DescribeTargetGroupsCommand({
+        TargetGroupArns: targetGroupArns,
+    }));
+    const arnToName = new Map<string, string>();
+
+    for (const tg of groups.TargetGroups ?? []) {
+
+        if (tg.TargetGroupArn && tg.TargetGroupName) {
+
+            arnToName.set(tg.TargetGroupArn, tg.TargetGroupName);
+
+        }
+
+    }
+
+    return arnToName;
 
 }

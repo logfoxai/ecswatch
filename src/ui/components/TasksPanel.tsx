@@ -23,54 +23,62 @@ export function TasksPanel({running, stopped, focused, flexGrow}: Props): React.
         <Panel title="3 · Tasks" focused={focused} accentKind="accent" flexGrow={flexGrow}>
             {running.length === 0
                 ? <Muted>(no running tasks)</Muted>
-                : running.map((t) => (
-                    <Box flexDirection="column" key={t.arn}>
-                        <Box>
-                            <Pill kind={t.onPrimaryDeployment ? 'primary' : 'warning'}>
-                                {t.onPrimaryDeployment ? 'NEW' : 'OLD'}
-                            </Pill>
-                            <Text>  </Text>
-                            <Text color={colors.fg} bold>{t.shortId}</Text>
-                            <Text>  </Text>
-                            <Text color={statusColor(t.lastStatus)}>{t.lastStatus}</Text>
-                            <Text>  </Text>
-                            <Text color={healthColor(t.healthStatus)}>● {t.healthStatus}</Text>
-                            <Text>  </Text>
-                            <Muted>{t.cpu} cpu / {t.memory} MB</Muted>
-                        </Box>
-                        <Text color={colors.muted}>  {t.taskDefinition} · {t.availabilityZone ?? '?'}{t.startedAt ? ` · up ${relTime(t.startedAt)}` : ''}</Text>
-                    </Box>
-                ))}
+                : running.map((t) => <RunningTaskRow key={t.arn} task={t} />)}
             {showStopped.length > 0
                 ? <Box marginTop={1} flexDirection="column">
                     <Text color={colors.warning} bold>Recently stopped</Text>
-                    {showStopped.map((t) => {
-
-                        const exits = t.containers
-                            .map((c) => c.exitCode === null ? '—' : String(c.exitCode))
-                            .join(' ');
-
-                        return (
-                            <Box flexDirection="column" key={t.arn}>
-                                <Box>
-                                    <Text color={colors.warning}>● </Text>
-                                    <Text color={colors.fg}>{t.shortId}</Text>
-                                    <Text color={colors.muted}> {t.taskDefinition} </Text>
-                                    <Text color={colors.error}>{t.stopCode ?? '?'}</Text>
-                                    <Muted> exit </Muted>
-                                    <Text color={colors.error}>{exits}</Text>
-                                    {t.stoppedAt ? <Muted> · {relTime(t.stoppedAt)}</Muted> : null}
-                                </Box>
-                                {t.stoppedReason
-                                    ? <Text color={colors.muted}>    {truncate(t.stoppedReason, 100)}</Text>
-                                    : null}
-                            </Box>
-                        );
-
-                    })}
+                    {showStopped.map((t) => <StoppedTaskRow key={t.arn} task={t} />)}
                 </Box>
                 : null}
         </Panel>
+    );
+
+}
+
+function RunningTaskRow({task: t}: {task: TaskSnapshot}): React.ReactElement {
+
+    return (
+        <Box flexDirection="column">
+            <Box>
+                <Pill kind={t.onPrimaryDeployment ? 'primary' : 'warning'}>
+                    {t.onPrimaryDeployment ? 'NEW' : 'OLD'}
+                </Pill>
+                <Text>  </Text>
+                <Text color={colors.fg} bold>{t.shortId}</Text>
+                <Text>  </Text>
+                <Text color={statusColor(t.lastStatus)}>{t.lastStatus}</Text>
+                <Text>  </Text>
+                <Text color={healthColor(t.healthStatus)}>● {t.healthStatus}</Text>
+                <Text>  </Text>
+                <Muted>{t.cpu} cpu / {t.memory} MB</Muted>
+            </Box>
+            <Text color={colors.muted}>  {t.taskDefinition} · {t.availabilityZone ?? '?'}{t.startedAt ? ` · up ${relTime(t.startedAt)}` : ''}</Text>
+        </Box>
+    );
+
+}
+
+function StoppedTaskRow({task: t}: {task: TaskSnapshot}): React.ReactElement {
+
+    const exits = t.containers
+        .map((c) => c.exitCode === null ? '—' : String(c.exitCode))
+        .join(' ');
+
+    return (
+        <Box flexDirection="column">
+            <Box>
+                <Text color={colors.warning}>● </Text>
+                <Text color={colors.fg}>{t.shortId}</Text>
+                <Text color={colors.muted}> {t.taskDefinition} </Text>
+                <Text color={colors.error}>{t.stopCode ?? '?'}</Text>
+                <Muted> exit </Muted>
+                <Text color={colors.error}>{exits}</Text>
+                {t.stoppedAt ? <Muted> · {relTime(t.stoppedAt)}</Muted> : null}
+            </Box>
+            {t.stoppedReason
+                ? <Text color={colors.muted}>    {truncate(t.stoppedReason, 100)}</Text>
+                : null}
+        </Box>
     );
 
 }

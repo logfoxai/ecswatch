@@ -174,17 +174,19 @@ export async function callLlm(req: LlmRequest): Promise<LlmResult> {
 
     }
 
-    if (usable === 0) {
-
-        return {
-            status: 'unavailable',
-            reason: 'no API key set for any provider in chain '
-                + `(${chain.map((s) => `${s.provider}:${s.model}`).join(',')}). `
-                + 'Set ANTHROPIC_API_KEY or OPENAI_API_KEY to enable LLM analysis.',
-        };
-
-    }
+    if (usable === 0) return noKeyResult(chain);
     return {status: 'failed', attempts};
+
+}
+
+function noKeyResult(chain: ReturnType<typeof parseChain>): LlmResult {
+
+    return {
+        status: 'unavailable',
+        reason: 'no API key set for any provider in chain '
+            + `(${chain.map((s) => `${s.provider}:${s.model}`).join(',')}). `
+            + 'Set ANTHROPIC_API_KEY or OPENAI_API_KEY to enable LLM analysis.',
+    };
 
 }
 

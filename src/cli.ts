@@ -110,6 +110,17 @@ async function main(): Promise<void> {
         .option('--refresh', 'force a re-scan of clusters, ignoring the resolution cache')
         .showHelpAfterError();
 
+    addWatchCommand(program);
+    addInspectCommand(program);
+    addCiCommand(program);
+    addTuiCommand(program);
+
+    await program.parseAsync(process.argv);
+
+}
+
+function addWatchCommand(program: Command): void {
+
     program
         .command('watch <service>')
         .description('live monitor — TUI in a TTY, streaming output in CI')
@@ -142,6 +153,10 @@ async function main(): Promise<void> {
 
         });
 
+}
+
+function addInspectCommand(program: Command): void {
+
     program
         .command('inspect <service>')
         .description('rich one-shot snapshot (deployments, tasks, events, diagnostics, root cause)')
@@ -156,6 +171,10 @@ async function main(): Promise<void> {
 
         });
 
+}
+
+function addCiCommand(program: Command): void {
+
     program
         .command('ci <service>')
         .description('force CI streaming mode (same as watch --force-ci)')
@@ -169,6 +188,10 @@ async function main(): Promise<void> {
 
         });
 
+}
+
+function addTuiCommand(program: Command): void {
+
     program
         .command('tui <service>')
         .description('force interactive TUI (overrides CI auto-detection)')
@@ -180,8 +203,6 @@ async function main(): Promise<void> {
             process.exitCode = await runTui(ctx);
 
         });
-
-    await program.parseAsync(process.argv);
 
 }
 

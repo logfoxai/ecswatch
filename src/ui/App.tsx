@@ -8,7 +8,7 @@
 // keep behaviour minimal — no full-on tab-traversal modal stacks — so
 // the TUI stays snappy and easy to reason about.
 
-import {Box, useApp, useInput, useStdout} from 'ink';
+import {Box, useApp, useInput, useStdout, type Key} from 'ink';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import type {CliContext} from '../types.js';
@@ -42,10 +42,21 @@ const NARROW_TOP_CHROME = 34;
 // Width breakpoint: below this we stack panels into a single column.
 const NARROW_COLS = 100;
 
+// Focus keys, numbered left→right, top→bottom across the layout.
+const FOCUS_KEYS = new Map<string, Focus>([
+    ['1', 'diagnostics'],
+    ['2', 'health'],
+    ['3', 'tasks'],
+    ['4', 'deployments'],
+    ['5', 'events'],
+    ['6', 'logs'],
+]);
+
 interface AppProps {
     ctx: CliContext;
 }
 
+// eslint-disable-next-line max-lines-per-function
 export function App({ctx}: AppProps): React.ReactElement {
 
     const {exit} = useApp();
@@ -109,45 +120,11 @@ export function App({ctx}: AppProps): React.ReactElement {
 
         // Log scrolling — only when the logs panel is focused, so the arrow keys
         // are free for other uses elsewhere later.
-        if (focus === 'logs') {
+        const scrollTo = focus === 'logs' ? logScrollUpdate(input, key, logs.lines.length, bottomRows) : null;
 
-            const max = maxScroll(logs.lines.length, bottomRows);
+        if (scrollTo) {
 
-            if (key.upArrow) {
-
-                setLogScroll((s) => clampScroll(s + 1, logs.lines.length, bottomRows)); return;
-
-            }
-            if (key.downArrow) {
-
-                setLogScroll((s) => Math.max(0, s - 1)); return;
-
-            }
-            if (key.pageUp) {
-
-                setLogScroll((s) => clampScroll(s + bottomRows, logs.lines.length, bottomRows)); return;
-
-            }
-            if (key.pageDown) {
-
-                setLogScroll((s) => Math.max(0, s - bottomRows)); return;
-
-            }
-            if (key.escape) {
-
-                setLogScroll(0); return;
-
-            } // jump back to live tail
-            if (input === 'g') {
-
-                setLogScroll(max); return;
-
-            } // oldest buffered
-            if (input === 'G') {
-
-                setLogScroll(0); return;
-
-            } // newest / live
+            setLogScroll(scrollTo); return;
 
         }
 
@@ -178,37 +155,9 @@ export function App({ctx}: AppProps): React.ReactElement {
             return;
 
         }
-        // Focus keys, numbered left→right, top→bottom across the layout.
-        if (input === '1') {
+        const nextFocus = FOCUS_KEYS.get(input);
 
-            setFocus('diagnostics'); return;
-
-        }
-        if (input === '2') {
-
-            setFocus('health'); return;
-
-        }
-        if (input === '3') {
-
-            setFocus('tasks'); return;
-
-        }
-        if (input === '4') {
-
-            setFocus('deployments'); return;
-
-        }
-        if (input === '5') {
-
-            setFocus('events'); return;
-
-        }
-        if (input === '6') {
-
-            setFocus('logs'); return;
-
-        }
+        if (nextFocus) setFocus(nextFocus);
 
     });
 
@@ -326,6 +275,20 @@ function GridCell({children}: {children: React.ReactNode}): React.ReactElement {
 function maxScroll(total: number, viewport: number): number {
 
     return Math.max(0, total - viewport);
+
+}
+
+/** How a log-navigation key moves the scroll offset, or null if the key doesn't scroll. */
+function logScrollUpdate(input: string, key: Key, total: number, viewport: number): ((s: number) => number) | null {
+
+    if (key.upArrow) return (s) => clampScroll(s + 1, total, viewport);
+    if (key.downArrow) return (s) => Math.max(0, s - 1);
+    if (key.pageUp) return (s) => clampScroll(s + viewport, total, viewport);
+    if (key.pageDown) return (s) => Math.max(0, s - viewport);
+    if (key.escape) return () => 0; // jump back to live tail
+    if (input === 'g') return () => maxScroll(total, viewport); // oldest buffered
+    if (input === 'G') return () => 0; // newest / live
+    return null;
 
 }
 
